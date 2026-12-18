@@ -77,6 +77,7 @@ prototype/
 │  └─ pilot_local_pc.yaml  집 PC 실제 모델용(edge-tts, faster-whisper small/large-v3, ECAPA, McAdams)
 ├─ tests/                pytest 69개
 ├─ docs/프로토타입_노트.md  설계 결정·법령 매핑·라이선스·한계·다음 단계
+├─ OPENCODE_PROMPT.md    집 PC OpenCode 용 작업 지시문(파일럿 → 재현성 하드닝 → 본실험 확장)
 ├─ runs/                 실행 결과(run_id 별 폴더)
 ├─ requirements.txt · pyproject.toml
 ```
@@ -117,4 +118,22 @@ pip install edge-tts faster-whisper speechbrain torch; python -m voicedeid.run_e
 - mock 실행에서는 McAdams 가 톤 코덱을 해독 불가로 만들기 때문에 구간별 무작위 EQ(`MockVcAnonymizer`)를 대신 쓴다.
   McAdams 는 실제 음성 파일럿과 단위 테스트에서 검증한다.
 - 자세한 한계·미구현·다음 단계: [`docs/프로토타입_노트.md`](docs/프로토타입_노트.md)
-- GPL 코드(VoicePrivacy 2026 저장소 등)는 복사하지 않았다. 공개 모델/알고리즘만 쓴다. 이 저장소에는 git remote 가 없다.
+- GPL 코드(VoicePrivacy 2026 저장소 등)는 복사하지 않았다. 공개 모델/알고리즘만 쓴다.
+- 원격 저장소: `origin` = https://github.com/leeyonsei78/open_voice_deid.git (기본 브랜치 `main`).
+
+## 7. 집 PC OpenCode 로 이어서 작업하기
+
+집 PC의 OpenCode 에이전트가 `git pull` 후 바로 읽고 실모델 파일럿·재현성 하드닝·본실험 확장을 수행할 수 있도록 작업 지시문을 [`OPENCODE_PROMPT.md`](OPENCODE_PROMPT.md) 에 두었다.
+
+```powershell
+cd <저장소 루트>        # pyproject.toml, voicedeid\, configs\ 가 있는 폴더
+git pull origin main
+opencode               # OpenCode 실행 (이미 켜 둔 세션이면 그대로)
+```
+
+OpenCode 대화창에 아래 중 하나를 넣으면 된다.
+
+- `OPENCODE_PROMPT.md 파일을 읽고, 그 지시대로 Step 1부터 순서대로 수행해줘.`
+- 또는 `OPENCODE_PROMPT.md` 내용 전체를 그대로 붙여넣기
+
+포함 범위: **Step 1** 집 PC 환경 점검 + 실모델 소량 파일럿(`configs/pilot_local_pc.yaml --limit 6`) → **Step 2** 재현성 하드닝(가중치 해시·환경 메타·`python -m voicedeid.verify`·`scripts/recompute_metrics.py`·프로토콜 동결) → **Step 3** 본실험 확장(Zeroth-Korean 어댑터 · kNN-VC/FreeVC · semi-informed 공격자 고도화 · Ollama 탐지기 · D1/D2·E1 분석 리포트) → **Step 4** 테스트·커밋·보고.

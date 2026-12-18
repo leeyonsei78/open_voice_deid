@@ -1,0 +1,221 @@
+{
+  "run_id": "smoke_20261218_224542",
+  "created_at": "2026-12-18T22:45:42+09:00",
+  "config_path": "/workspace/work/voice_deid/prototype/configs/smoke.yaml",
+  "config": {
+    "run_name": "smoke",
+    "project": "voice-deid-pilot",
+    "seed": 20261218,
+    "runs_dir": "runs",
+    "data": {
+      "n_train": 12,
+      "n_test": 12
+    },
+    "audio": {
+      "sample_rate": 16000,
+      "turn_gap_s": 0.35
+    },
+    "tts": {
+      "backend": "mock"
+    },
+    "asr": {
+      "pipeline": {
+        "backend": "mock",
+        "name": "pipeline",
+        "char_sub_rate": 0.035,
+        "char_del_rate": 0.006,
+        "char_ins_rate": 0.004,
+        "word_prob_mean": 0.88,
+        "word_prob_sd": 0.06,
+        "low_conf_word_rate": 0.08,
+        "low_conf_drop": 0.25,
+        "time_jitter_s": 0.045,
+        "time_jitter_outlier_rate": 0.08,
+        "time_jitter_outlier_s": 0.18,
+        "seed_salt": "pipeline-v1"
+      },
+      "eval": {
+        "backend": "mock",
+        "name": "eval",
+        "char_sub_rate": 0.02,
+        "char_del_rate": 0.005,
+        "char_ins_rate": 0.004,
+        "word_prob_mean": 0.92,
+        "word_prob_sd": 0.04,
+        "low_conf_word_rate": 0.04,
+        "low_conf_drop": 0.15,
+        "time_jitter_s": 0.03,
+        "time_jitter_outlier_rate": 0.04,
+        "time_jitter_outlier_s": 0.15,
+        "seed_salt": "eval-v1"
+      }
+    },
+    "detection": {
+      "base_margin_s": 0.06,
+      "low_conf_threshold": 0.6,
+      "low_conf_extra_margin_s": 0.04,
+      "min_digits": 8,
+      "llm": {
+        "enabled": false,
+        "model": "qwen2.5:14b",
+        "host": "http://localhost:11434"
+      }
+    },
+    "redaction": {
+      "method": "silence",
+      "fade_ms": 5,
+      "merge_gap_s": 0.02,
+      "length_normalization": {
+        "enabled": true,
+        "duration_s": 1.2
+      }
+    },
+    "vc": {
+      "backend": "mock",
+      "n_peaks": 5,
+      "gain_db_range": [
+        5.0,
+        12.0
+      ],
+      "q_range": [
+        1.0,
+        3.0
+      ],
+      "f_range": [
+        350.0,
+        4800.0
+      ],
+      "alpha": 0.9,
+      "lpc_order": 16,
+      "frame_len": 512,
+      "hop_len": 128,
+      "per_utterance_jitter": 0.08,
+      "alpha_min": 0.55,
+      "alpha_max": 0.97,
+      "segment_by_turn": true
+    },
+    "conditions": [
+      "A",
+      "B",
+      "C",
+      "D1",
+      "D2",
+      "S",
+      "D1_LN",
+      "S_LN"
+    ],
+    "embedding": {
+      "backend": "spectral"
+    },
+    "scoring": {
+      "bootstrap_n": 1000,
+      "eer_bootstrap_n": 400,
+      "ci": 0.95,
+      "s1_attack_modes": [
+        "ignorant",
+        "lazy_informed",
+        "semi_informed"
+      ],
+      "s1_max_diff_pairs": 3000,
+      "semi_max_dim": 24
+    },
+    "max_retries": 0
+  },
+  "protocol_hash": "8b31ff7709e7194d8116a1a499409655c9cb9a8e6f1f73c971fdd246fafae72a",
+  "code_hash": "6ea25d34d48c8ef63b13b34bcde1eae4031fd069a209262e09decf14a27ee21c",
+  "git": {
+    "commit": "eff9417dd5b9af0fd53b5755fdfd61625488b54a",
+    "branch": "main",
+    "dirty": false,
+    "has_remote": false
+  },
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-6.12.118-guest-1.2-x86_64-with-glibc2.41",
+    "machine": "x86_64",
+    "processor": "",
+    "numpy": "2.2.6",
+    "scipy": "1.16.0",
+    "voicedeid": "0.1.0"
+  },
+  "models": {
+    "tts": {
+      "id": "mock-tts-tone-codec-v1",
+      "revision": "1",
+      "weights_sha256": null,
+      "backend": "mock",
+      "note": "오프라인 기능 검증용 합성 신호(실제 음성 아님)"
+    },
+    "asr_pipeline": {
+      "id": "mock-asr-tone-decoder[pipeline]",
+      "revision": "1",
+      "weights_sha256": null,
+      "backend": "mock",
+      "params": {
+        "char_sub_rate": 0.035,
+        "char_del_rate": 0.006,
+        "char_ins_rate": 0.004,
+        "time_jitter_s": 0.045,
+        "time_jitter_outlier_rate": 0.08,
+        "time_jitter_outlier_s": 0.18,
+        "seed_salt": "pipeline-v1"
+      }
+    },
+    "asr_eval": {
+      "id": "mock-asr-tone-decoder[eval]",
+      "revision": "1",
+      "weights_sha256": null,
+      "backend": "mock",
+      "params": {
+        "char_sub_rate": 0.02,
+        "char_del_rate": 0.005,
+        "char_ins_rate": 0.004,
+        "time_jitter_s": 0.03,
+        "time_jitter_outlier_rate": 0.04,
+        "time_jitter_outlier_s": 0.15,
+        "seed_salt": "eval-v1"
+      }
+    },
+    "detector": {
+      "id": "rule_lexicon_v1",
+      "revision": "1",
+      "weights_sha256": null,
+      "backend": "rule_lexicon"
+    },
+    "anonymizer": {
+      "id": "mock-vc-rand-eq-v1",
+      "revision": "1",
+      "weights_sha256": null,
+      "backend": "mock_vc",
+      "params": {
+        "n_peaks": 5,
+        "gain_db_range": [
+          5.0,
+          12.0
+        ],
+        "q_range": [
+          1.0,
+          3.0
+        ],
+        "f_range": [
+          350.0,
+          4800.0
+        ],
+        "note": "mock 톤 코덱과 호환되는 대리 변조(실제 음성용 아님)"
+      }
+    },
+    "embedder": {
+      "id": "spectral-band-embedder-v1",
+      "revision": "1",
+      "weights_sha256": null,
+      "backend": "spectral",
+      "note": "오프라인 mock/통계 임베딩(실제 화자임베딩 아님)"
+    }
+  },
+  "seed": 20261218,
+  "failures": [],
+  "notes": [
+    "elapsed_s=13.25"
+  ],
+  "fictional_notice": "모든 대본·음성·개인정보 값은 100% 허구(합성)이며 실제 상담 음성·실제 개인정보를 포함하지 않는다."
+}

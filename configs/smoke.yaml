@@ -1,0 +1,101 @@
+# 샌드박스(모델 없이)에서 도는 smoke 설정 — 모든 백엔드가 mock 이다.
+# mock TTS 는 글자마다 25ms 톤 칩을 만든 합성 신호이고, mock ASR 이 이를 해독한 뒤 오류를 모의한다.
+# 수치는 파이프라인 기능 검증용이며 실제 음성 성능이 아니다.
+# 데이터는 100% 허구(합성)다.
+
+run_name: smoke
+project: voice-deid-pilot
+seed: 20261218
+runs_dir: runs
+
+data:
+  n_train: 12          # U2 분류기 학습·semi-informed 공격자 적합에만 사용 (v1 문장 세트)
+  n_test: 12           # 지표 계산 (v2 문장 세트, 템플릿·화자 train 과 겹치지 않음)
+
+audio:
+  sample_rate: 16000
+  turn_gap_s: 0.35
+
+tts:
+  backend: mock
+
+asr:
+  pipeline:            # 처리 파이프라인용 (탐지용 전사)
+    backend: mock
+    name: pipeline
+    char_sub_rate: 0.035
+    char_del_rate: 0.006
+    char_ins_rate: 0.004
+    word_prob_mean: 0.88
+    word_prob_sd: 0.06
+    low_conf_word_rate: 0.08
+    low_conf_drop: 0.25
+    time_jitter_s: 0.045
+    time_jitter_outlier_rate: 0.08   # 단어 타임스탬프가 크게 틀리는 경우 모의
+    time_jitter_outlier_s: 0.18
+    seed_salt: pipeline-v1
+  eval:                # 누출 평가용 — 처리에 쓰지 않은 다른 모델/설정 (오류율이 더 낮은 별도 모델로 모의)
+    backend: mock
+    name: eval
+    char_sub_rate: 0.020
+    char_del_rate: 0.005
+    char_ins_rate: 0.004
+    word_prob_mean: 0.92
+    word_prob_sd: 0.04
+    low_conf_word_rate: 0.04
+    low_conf_drop: 0.15
+    time_jitter_s: 0.030
+    time_jitter_outlier_rate: 0.04
+    time_jitter_outlier_s: 0.15
+    seed_salt: eval-v1
+
+detection:
+  base_margin_s: 0.06
+  low_conf_threshold: 0.60
+  low_conf_extra_margin_s: 0.04
+  min_digits: 8
+  llm:
+    enabled: false     # 집 PC 에서 켜려면 true (Ollama qwen2.5:14b)
+    model: qwen2.5:14b
+    host: http://localhost:11434
+
+redaction:
+  method: silence      # silence | beep | substitute (파일럿에서 하나를 고른다)
+  fade_ms: 5
+  merge_gap_s: 0.02
+  length_normalization:
+    enabled: true      # D1_LN, D2_LN, S_LN 변형에 적용
+    duration_s: 1.2    # 번호류 제거 구간을 이 길이로 균일화
+
+vc:
+  # mock 실행: mock 톤 코덱과 호환되는 대리 화자 변조(구간별 무작위 피킹 EQ).
+  # 실제 음성 파일럿(pilot_local_pc.yaml)은 backend: mcadams 를 쓴다.
+  backend: mock        # none | mock | mcadams | knn_vc(미구현) | freevc(미구현)
+  n_peaks: 5
+  gain_db_range: [5.0, 12.0]
+  q_range: [1.0, 3.0]
+  f_range: [350.0, 4800.0]
+  # 아래는 backend: mcadams 일 때 적용되는 값
+  alpha: 0.90
+  lpc_order: 16
+  frame_len: 512
+  hop_len: 128
+  per_utterance_jitter: 0.08   # 구간(발화)마다 alpha 를 ±0.08 무작위 → 발화 간 화자 연결을 끊음
+  alpha_min: 0.55
+  alpha_max: 0.97
+  segment_by_turn: true
+
+conditions: [A, B, C, D1, D2, S, D1_LN, S_LN]
+
+embedding:
+  backend: spectral    # spectral(mock) | ecapa(SpeechBrain, 집 PC)
+
+scoring:
+  bootstrap_n: 1000
+  eer_bootstrap_n: 400
+  ci: 0.95
+  s1_attack_modes: [ignorant, lazy_informed, semi_informed]
+  s1_max_diff_pairs: 3000
+  semi_max_dim: 24
+
+max_retries: 0

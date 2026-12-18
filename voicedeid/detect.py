@@ -1,0 +1,417 @@
+"""비식별 대상 구간 탐지.
+
+구성
+----
+1. 규칙(번호·금액류) : 주민등록번호·전화번호·카드번호·계좌번호, 금액(보험료·보험금·환급금·소득·대출·연체…), 주소, 이름(문맥)
+   - 음성 전사 형태("공일공에 일이삼사…", "삼백오십만 원")와 숫자 형태("010-1234-5678", "350만원", "12만 3천 원") 모두 탐지한다.
+2. 사전/패턴         : 병력(병명·수술·약물·검사), 개인신용(대출·연체·카드값·소득·신용등급·보험료·보험금),
+                       개인정보(직장·가족관계·희귀한 사건) 표현 + 문맥 트리거
+3. 선택적 LLM        : Ollama(qwen2.5:14b 등) 인터페이스. 기본 비활성.
+4. 시간 매핑          : ASR 단어 타임스탬프 ↔ 전사문 문자 스팬 정렬로 시간 구간 산출.
+                       단어 인식 신뢰도(prob)가 낮으면 여유 시간(margin)을 넓힌다.
+
+출력: DetectionResult(spans=[DetectionSpan(time_start,time_end, category, confidence, ...)])
+4분류: 개인정보(PERSONAL_INFO) · 고유식별정보(UNIQUE_ID) · 개인신용정보(CREDIT_INFO) · 병력정보(MEDICAL)
+"""
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+
+from .ko_text import extract_digit_runs, iter_amount_matches
+from .schema import (
+    AsrResult,
+    AsrWord,
+    Category,
+    DetectionResult,
+    DetectionSpan,
+)
+
+
+class DetectorBackendError(RuntimeError):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# 사전
+# ---------------------------------------------------------------------------
+CREDIT_TERMS: dict[str, str] = {
+    "약관대출": "loan",
+    "신용대출": "loan",
+    "담보대출": "loan",
+    "전세자금대출": "loan",
+    "카드값": "card_debt",
+    "연체": "delinquency",
+    "연체료": "delinquency",
+    "신용등급": "credit_rating",
+    "신용점수": "credit_rating",
+    "월급": "income",
+    "연봉": "income",
+    "원리금": "repayment",
+    "할부금": "repayment",
+    "분할상환": "repayment",
+}
+
+MEDICAL_TERMS: dict[str, str] = {}
+for _t in [
+    "갑상선암", "위암", "대장암", "유방암", "폐암", "간암", "당뇨병", "고혈압", "고지혈증",
+    "협심증", "심근경색", "뇌졸중", "천식", "우울증", "공황장애", "디스크", "관절염", "백내장",
+    "녹내장", "전립선비대증", "신부전", "간경화", "아토피", "역류성식도염", "빈혈",
+    "갑상선기능저하증", "치매", "파킨슨병",
+]:
+    MEDICAL_TERMS[_t] = "disease"
+for _t in ["수술", "절제술", "항암치료", "방사선치료", "스텐트삽입"]:
+    MEDICAL_TERMS[_t] = "surgery"
+for _t in ["메트포르민", "혈압약", "인슐린", "스타틴", "아스피린", "진통제", "항우울제", "수면제", "혈전용해제"]:
+    MEDICAL_TERMS[_t] = "medication"
+for _t in ["MRI", "CT", "내시경", "조직검사", "혈액검사", "초음파", "심전도", "투석"]:
+    MEDICAL_TERMS[_t] = "test"
+
+INDIRECT_TERMS: dict[str, str] = {}
+for _t in ["교장", "교감", "교사", "간호사", "공무원", "경찰관", "소방관", "자영업", "회사원", "은행원", "약사", "군인"]:
+    INDIRECT_TERMS[_t] = "workplace"
+for _t in ["시어머니", "장인어른", "계부", "계모", "이혼", "별거", "사별", "양육권", "친권"]:
+    INDIRECT_TERMS[_t] = "family"
+for _t in ["교통사고", "산재", "파산", "개인회생", "이민", "입양"]:
+    INDIRECT_TERMS[_t] = "rare_event"
+# 직장·가족관계·희귀한 사건은 개인정보(PERSONAL_INFO) 하위 유형로 둔다.
+PERSONAL_CONTEXT_TERMS = INDIRECT_TERMS
+
+# 문맥 트리거가 같은 문장(±window 글자) 안에 있어야 탐지하는 약한 표현
+WEAK_TERMS: dict[str, tuple[Category, str, tuple[str, ...]]] = {
+    "이자": (Category.CREDIT_INFO, "interest", ("대출", "상환", "갚", "원금", "금리", "이율")),
+}
+
+# 금액 문맥 트리거 — 가장 가까운 트리거로 하위 유형을 정한다.
+PREMIUM_TRIGGERS = ("보험료", "납입")
+PAYOUT_TRIGGERS = ("보험금", "해지환급금", "환급금", "청구액", "수령액", "지급액", "보장금액")
+CREDIT_AMOUNT_TRIGGERS = ("월급", "연봉", "소득", "급여", "수입", "벌고", "받고", "대출", "연체", "갚")
+_AMOUNT_TRIGGER_GROUPS: dict[str, tuple[str, ...]] = {
+    "premium": PREMIUM_TRIGGERS,
+    "payout": PAYOUT_TRIGGERS,
+    "credit": CREDIT_AMOUNT_TRIGGERS,
+}
+
+# 정규식
+RE_ADDRESS = re.compile(r"(?:[가-힣]+(?:시|도|구|군)\s+)?[가-힣]+(?:대로|로|길)\s*\d+(?:-\d+)?")
+RE_NAME = re.compile(r"(?:성함|이름)(?:은|이)?\s*([가-힣]{2,4})(?=입니다|이에요|예요|이고|이라고|님)")
+
+# 하위 유형 → 4분류
+_CATEGORY_BY_SUBTYPE: dict[str, Category] = {
+    "name": Category.PERSONAL_INFO, "phone": Category.PERSONAL_INFO, "address": Category.PERSONAL_INFO,
+    "workplace": Category.PERSONAL_INFO, "family": Category.PERSONAL_INFO, "rare_event": Category.PERSONAL_INFO,
+    "rrn": Category.UNIQUE_ID,
+    "card": Category.CREDIT_INFO, "account": Category.CREDIT_INFO, "amount": Category.CREDIT_INFO,
+    "premium": Category.CREDIT_INFO, "payout": Category.CREDIT_INFO,
+}
+
+
+@dataclass
+class DetectionConfig:
+    base_margin_s: float = 0.12
+    low_conf_threshold: float = 0.6
+    low_conf_extra_margin_s: float = 0.08
+    min_digits: int = 8
+    trigger_window_chars: int = 30
+
+
+def _classify_number_run(digits: str) -> tuple[Category, str]:
+    n = len(digits)
+    if n == 16:
+        return Category.CREDIT_INFO, "card"
+    if n == 13:
+        return Category.UNIQUE_ID, "rrn"
+    if digits.startswith("01") and n in (10, 11):
+        return Category.PERSONAL_INFO, "phone"
+    return Category.CREDIT_INFO, "account"
+
+
+def _has_any(text: str, start: int, end: int, words: tuple[str, ...], window: int) -> bool:
+    lo = max(0, start - window)
+    hi = min(len(text), end + window)
+    seg = text[lo:hi]
+    return any(w in seg for w in words)
+
+
+def _find_terms(text: str, terms: dict[str, str], category: Category, method: str, conf: float,
+                trigger_window: int = 30) -> list[dict]:
+    """긴 용어 우선으로 겹치지 않게 사전 용어를 찾는다."""
+    ordered = sorted(terms.items(), key=lambda kv: -len(kv[0]))
+    taken: list[tuple[int, int]] = []
+    out: list[dict] = []
+    for term, subtype in ordered:
+        start = 0
+        while True:
+            i = text.find(term, start)
+            if i < 0:
+                break
+            j = i + len(term)
+            start = j
+            if any(not (j <= a or i >= b) for a, b in taken):
+                continue  # 이미 긴 용어로 잡힌 부분과 겹침
+            taken.append((i, j))
+            out.append({
+                "char_start": i, "char_end": j, "category": category, "subtype": subtype,
+                "confidence": conf, "method": method, "is_number": False, "text": text[i:j],
+            })
+    return out
+
+
+def _word_overlaps(words: list[AsrWord], cs: int, ce: int) -> list[AsrWord]:
+    out = []
+    for w in words:
+        if w.char_start is None or w.char_end is None:
+            continue
+        if w.char_end > cs and w.char_start < ce:
+            out.append(w)
+    return out
+
+
+def _nearest_trigger_group(text: str, start: int, end: int, window: int) -> tuple[str | None, float | None]:
+    """금액 구간 주변에서 가장 가까운 트리거 묶음('premium'|'payout'|'credit')을 찾는다."""
+    lo = max(0, start - window)
+    hi = min(len(text), end + window)
+    best_group: str | None = None
+    best_dist: float | None = None
+    for group, kws in _AMOUNT_TRIGGER_GROUPS.items():
+        for kw in kws:
+            pos = text.find(kw, lo, hi)
+            while pos >= 0:
+                kend = pos + len(kw)
+                if pos < end and kend > start:
+                    dist = 0
+                else:
+                    dist = min(abs(start - kend), abs(pos - end))
+                if best_dist is None or dist < best_dist:
+                    best_dist = dist
+                    best_group = group
+                pos = text.find(kw, pos + 1, hi)
+    return best_group, best_dist
+
+
+class DeidTargetDetector:
+    """규칙 + 사전(+선택적 LLM) 기반 비식별 대상 구간 탐지기."""
+
+    def __init__(self, cfg: dict | None = None) -> None:
+        cfg = cfg or {}
+        self.cfg = DetectionConfig(
+            base_margin_s=cfg.get("base_margin_s", 0.12),
+            low_conf_threshold=cfg.get("low_conf_threshold", 0.6),
+            low_conf_extra_margin_s=cfg.get("low_conf_extra_margin_s", 0.08),
+            min_digits=cfg.get("min_digits", 8),
+            trigger_window_chars=cfg.get("trigger_window_chars", 30),
+        )
+        llm_cfg = cfg.get("llm") or {}
+        self.llm = OllamaDetector(**{k: llm_cfg[k] for k in ("model", "host", "timeout_s") if k in llm_cfg}) if llm_cfg.get("enabled") else None
+        self.detector_id = "rule_lexicon_v1" + ("+ollama" if self.llm is not None else "")
+
+    def model_info(self) -> dict:
+        info = {"id": self.detector_id, "revision": "1", "weights_sha256": None, "backend": "rule_lexicon"}
+        if self.llm is not None:
+            info["llm"] = self.llm.model_info()
+        return info
+
+    # ---- 후보 문자 스팬 찾기 ----
+    def _candidates(self, text: str) -> list[dict]:
+        cfg = self.cfg
+        cands: list[dict] = []
+
+        # 1) 번호류 (규칙)
+        for run in extract_digit_runs(text, min_digits=cfg.min_digits):
+            cat, subtype = _classify_number_run(run.digits)
+            cands.append({
+                "char_start": run.start, "char_end": run.end, "category": cat, "subtype": subtype,
+                "confidence": 0.98, "method": "rule_number", "is_number": True, "text": text[run.start:run.end],
+            })
+
+        # 2) 주소
+        for m in RE_ADDRESS.finditer(text):
+            cands.append({
+                "char_start": m.start(), "char_end": m.end(), "category": Category.PERSONAL_INFO, "subtype": "address",
+                "confidence": 0.85, "method": "rule_address", "is_number": False, "text": m.group(0),
+            })
+
+        # 3) 금액 (보험료·보험금·환급금·소득·대출… / 숫자형·한국어 수사형 금액 모두)
+        for am in iter_amount_matches(text):
+            group, _dist = _nearest_trigger_group(text, am.start, am.end, cfg.trigger_window_chars)
+            if group == "premium":
+                subtype, conf = "premium", 0.97
+            elif group == "payout":
+                subtype, conf = "payout", 0.97
+            elif group == "credit":
+                subtype, conf = "amount", 0.95
+            else:
+                subtype, conf = "amount", 0.72  # 문맥 트리거 없는 단독 금액
+            cands.append({
+                "char_start": am.start, "char_end": am.end, "category": Category.CREDIT_INFO, "subtype": subtype,
+                "confidence": conf, "method": "rule_amount", "is_number": True, "text": am.text,
+            })
+
+        # 4) 이름 (문맥 패턴)
+        for m in RE_NAME.finditer(text):
+            cands.append({
+                "char_start": m.start(1), "char_end": m.end(1), "category": Category.PERSONAL_INFO, "subtype": "name",
+                "confidence": 0.82, "method": "rule_name", "is_number": False, "text": m.group(1),
+            })
+
+        # 5) 사전 용어 (강한 용어)
+        cands += _find_terms(text, CREDIT_TERMS, Category.CREDIT_INFO, "lexicon_credit", 0.9, cfg.trigger_window_chars)
+        cands += _find_terms(text, MEDICAL_TERMS, Category.MEDICAL, "lexicon_medical", 0.9, cfg.trigger_window_chars)
+        cands += _find_terms(text, PERSONAL_CONTEXT_TERMS, Category.PERSONAL_INFO, "lexicon_personal", 0.9, cfg.trigger_window_chars)
+
+        # 6) 약한 용어 (문맥 트리거 필요)
+        for term, (cat, subtype, triggers) in WEAK_TERMS.items():
+            start = 0
+            while True:
+                i = text.find(term, start)
+                if i < 0:
+                    break
+                start = i + len(term)
+                if _has_any(text, i, i + len(term), triggers, cfg.trigger_window_chars):
+                    cands.append({
+                        "char_start": i, "char_end": i + len(term), "category": cat, "subtype": subtype,
+                        "confidence": 0.72, "method": "lexicon_weak", "is_number": False, "text": term,
+                    })
+
+        # 겹침 제거: 긴 스팬 우선(같은 길이면 앞쪽)
+        cands.sort(key=lambda c: (c["char_start"], -(c["char_end"] - c["char_start"]), -c["confidence"]))
+        kept: list[dict] = []
+        for c in cands:
+            if any(not (c["char_end"] <= k["char_start"] or c["char_start"] >= k["char_end"]) for k in kept):
+                continue
+            kept.append(c)
+        return kept
+
+    def _finalize(self, asr: AsrResult, candidates: list[dict], duration: float) -> DetectionResult:
+        cfg = self.cfg
+        spans: list[DetectionSpan] = []
+        for ci, c in enumerate(sorted(candidates, key=lambda x: x["char_start"])):
+            ws = _word_overlaps(asr.words, c["char_start"], c["char_end"])
+            if not ws:
+                continue
+            raw_start = min(w.start for w in ws)
+            raw_end = max(w.end for w in ws)
+            min_prob = min(w.prob for w in ws)
+            margin = cfg.base_margin_s + (cfg.low_conf_extra_margin_s if min_prob < cfg.low_conf_threshold else 0.0)
+            t0 = max(0.0, raw_start - margin)
+            t1 = raw_end + margin
+            if duration > 0:
+                t1 = min(t1, duration)
+            conf = round(float(c["confidence"]) * min(1.0, float(min_prob) / 0.8 + 0.2), 4)
+            spans.append(
+                DetectionSpan(
+                    det_id=f"d{ci:03d}",
+                    category=c["category"],
+                    subtype=c["subtype"],
+                    text=c["text"],
+                    char_start=c["char_start"],
+                    char_end=c["char_end"],
+                    time_start=round(t0, 4),
+                    time_end=round(t1, 4),
+                    raw_time_start=round(raw_start, 4),
+                    raw_time_end=round(raw_end, 4),
+                    confidence=conf,
+                    method=c["method"],
+                    margin=round(margin, 4),
+                    min_word_prob=round(float(min_prob), 4),
+                    is_number=bool(c["is_number"]),
+                )
+            )
+        spans.sort(key=lambda s: (s.time_start, s.time_end))
+        return DetectionResult(
+            spans=spans,
+            detector_id=self.detector_id,
+            asr_model_id=asr.model_id,
+            duration=duration,
+        )
+
+    def detect(self, asr: AsrResult, duration: float | None = None) -> DetectionResult:
+        if duration is None:
+            duration = asr.duration or (max((w.end for w in asr.words), default=0.0))
+        cands = self._candidates(asr.text)
+        if self.llm is not None:
+            try:
+                cands += self.llm.llm_candidates(asr)
+            except DetectorBackendError:
+                raise
+            cands.sort(key=lambda c: (c["char_start"], -(c["char_end"] - c["char_start"])))
+            kept: list[dict] = []
+            for c in cands:
+                if any(not (c["char_end"] <= k["char_start"] or c["char_start"] >= k["char_end"]) for k in kept):
+                    continue
+                kept.append(c)
+            cands = kept
+        return self._finalize(asr, cands, duration)
+
+
+# ---------------------------------------------------------------------------
+# 선택적 LLM 탐지기 (Ollama, 집 PC qwen2.5:14b 용) — 기본 비활성
+# ---------------------------------------------------------------------------
+_LLM_PROMPT = """너는 보험 상담 전사문에서 비식별 대상 정보(개인정보·고유식별정보·개인신용정보·병력정보) 구간을 찾는 탐지기다.
+아래 전사문에서 해당하는 표현을 모두 찾아 JSON 배열로만 답하라. 각 항목은
+{{"text": "<전사문의 정확한 부분문자열>", "category": "personal_info|unique_id|credit_info|medical"}} 형식이다.
+설명이나 다른 글자는 쓰지 마라.
+
+전사문:
+{text}
+"""
+
+_CAT_FROM_STR = {
+    "personal_info": Category.PERSONAL_INFO,
+    "personal": Category.PERSONAL_INFO,
+    "unique_id": Category.UNIQUE_ID,
+    "unique": Category.UNIQUE_ID,
+    "credit_info": Category.CREDIT_INFO,
+    "credit": Category.CREDIT_INFO,
+    "medical": Category.MEDICAL,
+}
+
+
+class OllamaDetector:
+    """Ollama 로컬 LLM 탐지기 인터페이스 (호출만 정의, 기본 비활성)."""
+
+    def __init__(self, model: str = "qwen2.5:14b", host: str = "http://localhost:11434", timeout_s: int = 60) -> None:
+        self.model = model
+        self.host = host.rstrip("/")
+        self.timeout_s = timeout_s
+
+    def model_info(self) -> dict:
+        return {"id": f"ollama:{self.model}", "revision": "local", "weights_sha256": None, "backend": "ollama"}
+
+    def llm_candidates(self, asr: AsrResult) -> list[dict]:
+        prompt = _LLM_PROMPT.format(text=asr.text)
+        body = json.dumps({"model": self.model, "prompt": prompt, "stream": False, "format": "json"}).encode("utf-8")
+        req = urllib.request.Request(f"{self.host}/api/generate", data=body, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise DetectorBackendError(f"Ollama 호출 실패 ({self.host}, model={self.model}): {e}") from e
+        try:
+            raw = json.loads(payload.get("response", "[]"))
+            if isinstance(raw, dict):
+                raw = raw.get("items", raw.get("spans", []))
+        except Exception as e:
+            raise DetectorBackendError(f"Ollama 응답 JSON 파싱 실패: {e}") from e
+        out: list[dict] = []
+        for it in raw if isinstance(raw, list) else []:
+            if not isinstance(it, dict):
+                continue
+            txt = str(it.get("text", "")).strip()
+            cat = _CAT_FROM_STR.get(str(it.get("category", "")).strip().lower())
+            if not txt or cat is None:
+                continue
+            start = 0
+            while True:
+                i = asr.text.find(txt, start)
+                if i < 0:
+                    break
+                start = i + len(txt)
+                out.append({
+                    "char_start": i, "char_end": i + len(txt), "category": cat, "subtype": "llm",
+                    "confidence": 0.7, "method": "ollama_llm", "is_number": False, "text": txt,
+                })
+        return out

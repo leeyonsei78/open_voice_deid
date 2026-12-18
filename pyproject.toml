@@ -1,0 +1,10 @@
+[project]
+name = "voicedeid"
+version = "0.1.0"
+description = "보험 상담 음성의 비식별 처리 로컬 프로토타입 (voice-deid-pilot) — 100% 허구 합성 데이터만 사용"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2.0", "scipy>=1.11", "PyYAML>=6.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

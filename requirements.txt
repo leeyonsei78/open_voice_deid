@@ -1,0 +1,23 @@
+# ============================================================================
+# voicedeid — 보험 상담 음성 비식별 로컬 프로토타입
+# ============================================================================
+
+# --- core (필수) : mock 백엔드 smoke 실행·테스트에 필요한 최소 의존성 ----------
+numpy>=2.0
+scipy>=1.11
+PyYAML>=6.0
+pytest>=8.0
+
+# --- optional (실제 모델 파일럿 configs/pilot_local_pc.yaml 용) ---------------
+# 아래는 무겁거나(수백 MB~) 네트워크·외부 API 가 필요하므로 기본 설치에서 뺀다.
+#   pip install -r requirements_optional.txt  또는 아래 주석을 지우고 설치
+#
+# edge-tts>=7.0          # 합성 TTS (한국어 보이스 여러 개, WordBoundary 타임스탬프)
+# faster-whisper>=1.0    # ASR (CTranslate2; 모델 가중치는 첫 실행 시 Hugging Face 에서 받음)
+# torch>=2.2             # SpeechBrain ECAPA 임베딩용 (CPU 만: pip install torch --index-url https://download.pytorch.org/whl/cpu)
+# speechbrain>=1.0       # ECAPA-TDNN 화자 임베딩 (speechbrain/spkrec-ecapa-voxceleb, Apache-2.0)
+#
+# 참고:
+#  - ffmpeg 실행파일이 PATH 에 있어야 edge-tts 의 mp3 → 16k WAV 변환이 된다.
+#  - LLM 탐지기(Ollama, qwen2.5:14b)는 별도 앱이며 detection.llm.enabled: true 로 쓴다.
+#  - kNN-VC / FreeVC 어댑터는 미구현(자리만 정의).

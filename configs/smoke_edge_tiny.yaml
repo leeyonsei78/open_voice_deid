@@ -1,0 +1,86 @@
+# 샌드박스 소량 확인용 — 실제 모델 경로(edge-tts + faster-whisper tiny/base)를 아주 작게 돌려본다.
+# 정식 파일럿은 configs/pilot_local_pc.yaml (small/large-v3 + ECAPA + McAdams) 을 쓴다.
+# 데이터는 100% 허구(합성). edge-tts 는 외부 합성 API(공개·합성 자료에만 사용).
+
+run_name: smoke_edge_tiny
+project: voice-deid-pilot
+seed: 20261218
+runs_dir: runs
+
+data:
+  n_train: 1
+  n_test: 2
+
+audio:
+  sample_rate: 16000
+  turn_gap_s: 0.35
+
+tts:
+  backend: edge_tts
+  cache_dir: cache/tts
+  rate: "+0%"
+  pitch: "+0Hz"
+  vary_by_speaker: true
+
+asr:
+  pipeline:
+    backend: faster_whisper
+    name: pipeline
+    model: tiny
+    device: cpu
+    compute_type: int8
+    beam_size: 5
+    vad_filter: true
+    language: ko
+    revision: hf-main
+  eval:
+    backend: faster_whisper
+    name: eval
+    model: base
+    device: cpu
+    compute_type: int8
+    beam_size: 5
+    vad_filter: false
+    language: ko
+    revision: hf-main
+
+detection:
+  base_margin_s: 0.12
+  low_conf_threshold: 0.60
+  low_conf_extra_margin_s: 0.08
+  min_digits: 8
+  llm:
+    enabled: false
+
+redaction:
+  method: silence
+  fade_ms: 5
+  merge_gap_s: 0.02
+  length_normalization:
+    enabled: true
+    duration_s: 1.5
+
+vc:
+  backend: mcadams
+  alpha: 0.90
+  lpc_order: 16
+  frame_len: 512
+  hop_len: 128
+  per_utterance_jitter: 0.08
+  alpha_min: 0.55
+  alpha_max: 0.97
+  segment_by_turn: true
+
+conditions: [A, B, C, D1, D2, S]
+
+embedding:
+  backend: spectral
+
+scoring:
+  bootstrap_n: 200
+  eer_bootstrap_n: 60
+  ci: 0.95
+  s1_attack_modes: [ignorant, lazy_informed]
+  s1_max_diff_pairs: 1000
+
+max_retries: 0

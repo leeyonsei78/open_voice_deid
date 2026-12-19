@@ -112,6 +112,8 @@ class Dialogue:
     gold: list[GoldItem]
     duration: float = 0.0
     fictional: bool = True
+    audio_path: Optional[str] = None  # 공개 데이터셋 원본 wav 경로(커밋하지 않음)
+    source_metadata: dict = field(default_factory=dict)
 
     def speaker_by_role(self, role: str) -> SpeakerProfile:
         for s in self.speakers:
@@ -282,6 +284,7 @@ class RunRecord:
     leaks: list = field(default_factory=list)
     intervals: list = field(default_factory=list)
     detection_spans: list = field(default_factory=list)
+    gold_spans: list = field(default_factory=list)
     pipeline_asr_text: Optional[str] = None
     eval_asr_text: Optional[str] = None
     error: Optional[str] = None

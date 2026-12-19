@@ -18,6 +18,8 @@ from voicedeid.metrics import (
     compute_u1,
     detection_matches_gold,
     fit_lda_projection,
+    fit_plda_backend,
+    build_plda_trials,
     gold_recognized_in_asr,
     holm_adjust,
     judge_leak,
@@ -273,6 +275,29 @@ def test_build_trials_and_eer_ci_and_lda_projection():
     W = fit_lda_projection(X, labels, max_dim=2)
     assert W.shape == (3, 2)
     assert np.all(np.isfinite(W))
+
+
+def test_plda_backend_same_speaker_scores_higher_and_is_deterministic():
+    rng = np.random.default_rng(4)
+    enroll, trial, train, labels = [], [], [], []
+    for spk, base in (("s1", np.array([1.0, 0.0, 0.0, 0.0])),
+                      ("s2", np.array([0.0, 1.0, 0.0, 0.0])),
+                      ("s3", np.array([0.0, 0.0, 1.0, 0.0]))):
+        for k in range(5):
+            vec = (base + 0.02 * rng.standard_normal(4)).astype(np.float32)
+            train.append((f"{spk}_train{k}", spk, vec))
+            labels.append(spk)
+        for k in range(3):
+            vec = (base + 0.02 * rng.standard_normal(4)).astype(np.float32)
+            enroll.append((f"{spk}_enroll{k}", spk, vec))
+            trial.append((f"{spk}_trial{k}", spk, vec))
+    model = fit_plda_backend(np.vstack([v for _, _, v in train]), labels, max_dim=2)
+    tri = build_plda_trials(enroll, trial, model, max_diff_pairs=100, seed=3)
+    assert tri.scores.size > 0
+    assert float(np.mean(tri.scores[tri.labels == 1])) > float(np.mean(tri.scores[tri.labels == 0]))
+    model2 = fit_plda_backend(np.vstack([v for _, _, v in train]), labels, max_dim=2)
+    tri2 = build_plda_trials(enroll, trial, model2, max_diff_pairs=100, seed=3)
+    assert np.array_equal(tri.scores, tri2.scores)
 
 
 # ---------------- U2 ----------------

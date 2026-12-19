@@ -687,6 +687,84 @@ def apply_projection(vectors: np.ndarray, W: np.ndarray) -> np.ndarray:
     return X / np.maximum(n, 1e-12)
 
 
+def fit_plda_backend(
+    embeddings: np.ndarray,
+    labels: Sequence[str],
+    max_dim: int = 32,
+    ridge: float = 1e-2,
+) -> dict:
+    """LDA 투영 뒤 within 공분산을 이용하는 순수 numpy/scipy PLDA 축소판.
+
+    공식 VPC 공격자와 같은 사전학습·파인튜닝 모델이 아니라, train split의
+    익명화 임베딩에만 적합하는 결정적 적응 백엔드다. 점수는 같은 화자의
+    차이가 within 공분산에서 얼마나 작은지를 나타내며 클수록 같은 화자다.
+    """
+    X = np.asarray(embeddings, dtype=np.float64)
+    W = fit_lda_projection(X, labels, max_dim=max_dim, ridge=ridge)
+    Z = apply_projection(X, W)
+    within = np.zeros((Z.shape[1], Z.shape[1]), dtype=np.float64)
+    for label in sorted(set(labels)):
+        group = Z[[i for i, value in enumerate(labels) if value == label]]
+        if len(group) >= 2:
+            centered = group - group.mean(axis=0)
+            within += centered.T @ centered
+    denom = max(1, len(Z) - len(set(labels)))
+    within /= denom
+    within += ridge * (np.trace(within) / max(1, within.shape[0]) + 1e-9) * np.eye(within.shape[0])
+    return {"projection": W, "mean": Z.mean(axis=0), "within_inv": np.linalg.pinv(within)}
+
+
+def plda_score_matrix(a: np.ndarray, b: np.ndarray, model: dict) -> np.ndarray:
+    Za = apply_projection(np.asarray(a, dtype=np.float64), model["projection"]) - model["mean"]
+    Zb = apply_projection(np.asarray(b, dtype=np.float64), model["projection"]) - model["mean"]
+    delta = Za[:, None, :] - Zb[None, :, :]
+    return -np.einsum("...i,ij,...j->...", delta, model["within_inv"], delta)
+
+
+def build_plda_trials(
+    enroll: list[tuple[str, str, np.ndarray]],
+    trial: list[tuple[str, str, np.ndarray]],
+    model: dict,
+    max_diff_pairs: int = 3000,
+    seed: int = 0,
+) -> Trials:
+    """PLDA 점수로 기존 trial 구성 계약을 유지한다."""
+    rng = np.random.default_rng(seed)
+    en_by_spk: dict[str, list[int]] = {}
+    tr_by_spk: dict[str, list[int]] = {}
+    for i, (_uid, spk, _v) in enumerate(enroll):
+        en_by_spk.setdefault(spk, []).append(i)
+    for j, (_uid, spk, _v) in enumerate(trial):
+        tr_by_spk.setdefault(spk, []).append(j)
+    scores_matrix = plda_score_matrix(
+        np.vstack([e[2] for e in enroll]),
+        np.vstack([t[2] for t in trial]),
+        model,
+    )
+    same_pairs: list[tuple[int, int]] = []
+    for spk, idx_e in en_by_spk.items():
+        for i in idx_e:
+            for j in tr_by_spk.get(spk, []):
+                if enroll[i][0] != trial[j][0]:
+                    same_pairs.append((i, j))
+    diff_pairs = [
+        (i, j)
+        for i in range(len(enroll))
+        for j in range(len(trial))
+        if enroll[i][1] != trial[j][1]
+    ]
+    if len(diff_pairs) > max_diff_pairs:
+        selected = rng.choice(len(diff_pairs), size=max_diff_pairs, replace=False)
+        diff_pairs = [diff_pairs[int(i)] for i in selected]
+    pairs = same_pairs + diff_pairs
+    return Trials(
+        scores=np.array([scores_matrix[i, j] for i, j in pairs], dtype=np.float64),
+        labels=np.array([1] * len(same_pairs) + [0] * len(diff_pairs), dtype=np.int64),
+        spk_a=np.array([enroll[i][1] for i, _ in pairs], dtype=object),
+        spk_b=np.array([trial[j][1] for _, j in pairs], dtype=object),
+    )
+
+
 def bootstrap_eer_ci(trials: Trials, n_boot: int = 400, conf: float = 0.95, seed: int = 0) -> tuple[float, float, float]:
     """화자 단위 부트스트랩 EER 95% 신뢰구간."""
     base = trials.eer()

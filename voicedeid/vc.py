@@ -14,7 +14,9 @@
 """
 from __future__ import annotations
 
-from typing import Protocol, Sequence
+import hashlib
+from pathlib import Path
+from typing import Any, Callable, Protocol, Sequence
 
 import numpy as np
 from scipy import signal
@@ -32,6 +34,10 @@ class Anonymizer(Protocol):
     ) -> np.ndarray: ...
 
     def model_info(self) -> dict: ...
+
+
+class VcBackendError(RuntimeError):
+    pass
 
 
 class NoAnonymizer:
@@ -265,42 +271,129 @@ class MockVcAnonymizer:
         return self._one(x, sr, r)
 
 
-# ---------------------------------------------------------------------------
-# 추후 어댑터 자리 (미구현)
-# ---------------------------------------------------------------------------
-class KnnVcAdapter:
-    """kNN-VC(MIT) 어댑터 자리.
+class _ExternalVcAdapter:
+    """공개 VC 런타임을 주입하는 길이 보존 어댑터 공통부.
 
-    - WavLM 특징 추출 → 화자별 참조 발화(무작위 대상 화자)의 최근접 이웃 특징으로 바꿔 HiFi-GAN 으로 합성.
-    - 한국어 보장 없음(영어 LibriSpeech 학습) → 파일럿에서 한국어 성능 확인 필요.
-    - 가중치: kNN-VC(MIT), WavLM-large(HF 카드 라이선스 미표기 — 사용 전 확인).
+    kNN-VC/FreeVC 프로젝트마다 Python API와 checkpoint 배포 방식이 달라
+    GPL 코드를 복사하지 않고 callable 경계를 둔다. 실제 런타임은
+    ``processor(audio, sr, reference=...)`` 형태로 주입하며, 주입되지 않은
+    환경에서는 모호한 fallback 대신 명확히 실패한다.
+    """
+
+    backend = "external_vc"
+    model_id = "external-vc"
+    license = "MIT"
+
+    def __init__(
+        self,
+        *,
+        processor: Callable | None = None,
+        weights_path: str | Path | None = None,
+        weights_sha256: str | None = None,
+        revision: str | None = None,
+        reference_pool: Sequence[Any] | None = None,
+    ) -> None:
+        self.processor = processor
+        self.weights_path = Path(weights_path) if weights_path else None
+        self.expected_sha256 = weights_sha256
+        self.revision = revision or "unconfigured"
+        self.reference_pool = list(reference_pool or [])
+        self.last_meta: dict = {}
+        if self.weights_path is not None and not self.weights_path.is_file():
+            raise VcBackendError(f"{self.name} 가중치 파일이 없습니다: {self.weights_path}")
+        if self.weights_path is not None and self.expected_sha256:
+            digest = hashlib.sha256(self.weights_path.read_bytes()).hexdigest()
+            if digest != self.expected_sha256:
+                raise VcBackendError(
+                    f"{self.name} 가중치 SHA-256 불일치: expected={self.expected_sha256} actual={digest}"
+                )
+            self.actual_sha256 = digest
+        elif self.weights_path is not None:
+            self.actual_sha256 = hashlib.sha256(self.weights_path.read_bytes()).hexdigest()
+        else:
+            self.actual_sha256 = None
+
+    def model_info(self) -> dict:
+        return {
+            "id": self.model_id,
+            "revision": self.revision,
+            "weights_sha256": self.actual_sha256,
+            "backend": self.backend,
+            "license": self.license,
+            "reference_pool_size": len(self.reference_pool),
+            "last_meta": dict(self.last_meta),
+            "note": "공개 MIT VC 런타임 callable 주입 방식; 한국어 성능은 별도 파일럿 확인 필요",
+        }
+
+    def _call_processor(self, audio: np.ndarray, sr: int, reference: Any) -> tuple[np.ndarray, int]:
+        if self.processor is None:
+            raise VcBackendError(
+                f"{self.name} 런타임이 설치·주입되지 않았습니다. "
+                "공개 MIT kNN-VC/FreeVC runtime과 가중치를 준비한 뒤 processor를 연결하세요."
+            )
+        try:
+            result = self.processor(audio, sr, reference=reference)
+        except TypeError:
+            result = self.processor(audio, sr)
+        if isinstance(result, tuple) and len(result) == 2:
+            output, output_sr = result
+        else:
+            output, output_sr = result, sr
+        return np.asarray(output, dtype=np.float32).reshape(-1), int(output_sr)
+
+    def _preserve_length(self, output: np.ndarray, output_sr: int, sr: int, target_len: int) -> np.ndarray:
+        y = output
+        resampled = False
+        if output_sr != sr and len(y):
+            from scipy import signal
+
+            y = signal.resample(y, max(1, round(len(y) * sr / output_sr))).astype(np.float32)
+            resampled = True
+        before = len(y)
+        if len(y) > target_len:
+            y = y[:target_len]
+        elif len(y) < target_len:
+            y = np.pad(y, (0, target_len - len(y)))
+        self.last_meta = {
+            "input_samples": int(target_len),
+            "output_samples_before_normalize": int(before),
+            "output_samples": int(len(y)),
+            "output_sr": int(output_sr),
+            "target_sr": int(sr),
+            "resampled": resampled,
+            "trimmed_samples": max(0, before - target_len),
+            "padded_samples": max(0, target_len - before),
+        }
+        return np.asarray(y, dtype=np.float32)
+
+    def process(self, audio, sr, rng=None, segment_bounds=None) -> np.ndarray:
+        x = np.asarray(audio, dtype=np.float32).reshape(-1)
+        r = rng if rng is not None else np.random.default_rng(0)
+        reference = None
+        if self.reference_pool:
+            reference = self.reference_pool[int(r.integers(0, len(self.reference_pool)))]
+        y, output_sr = self._call_processor(x, sr, reference)
+        return self._preserve_length(y, output_sr, sr, len(x))
+
+
+class KnnVcAdapter(_ExternalVcAdapter):
+    """kNN-VC(MIT) 공개 runtime을 연결하는 adapter.
+
+    WavLM-large의 라이선스가 확인되지 않은 배포물은 자동 다운로드하지
+    않으며, callable·checkpoint·SHA-256을 명시적으로 주입해야 한다.
     """
 
     name = "knn_vc"
-
-    def __init__(self, *args, **kwargs) -> None:
-        raise NotImplementedError("kNN-VC 어댑터는 아직 구현되지 않았습니다(추후 단계).")
-
-    def process(self, audio, sr, rng=None, segment_bounds=None) -> np.ndarray:  # pragma: no cover
-        raise NotImplementedError
-
-    def model_info(self) -> dict:  # pragma: no cover
-        return {"id": "knn-vc", "revision": None, "weights_sha256": None, "backend": "todo"}
+    backend = "knn_vc"
+    model_id = "bshall/knn-vc"
 
 
-class FreeVcAdapter:
-    """FreeVC(MIT) 어댑터 자리 — VCTK(영어) 학습, 한국어 파인튜닝 또는 성능 확인 필요."""
+class FreeVcAdapter(_ExternalVcAdapter):
+    """FreeVC(MIT) 공개 runtime을 연결하는 길이 보존 adapter."""
 
     name = "free_vc"
-
-    def __init__(self, *args, **kwargs) -> None:
-        raise NotImplementedError("FreeVC 어댑터는 아직 구현되지 않았습니다(추후 단계).")
-
-    def process(self, audio, sr, rng=None, segment_bounds=None) -> np.ndarray:  # pragma: no cover
-        raise NotImplementedError
-
-    def model_info(self) -> dict:  # pragma: no cover
-        return {"id": "freevc", "revision": None, "weights_sha256": None, "backend": "todo"}
+    backend = "freevc"
+    model_id = "OlaWod/FreeVC"
 
 
 def build_anonymizer(cfg: dict | None):
@@ -326,7 +419,19 @@ def build_anonymizer(cfg: dict | None):
             alpha_max=cfg.get("alpha_max", 0.97),
         )
     if backend == "knn_vc":
-        return KnnVcAdapter()
+        return KnnVcAdapter(
+            processor=cfg.get("processor"),
+            weights_path=cfg.get("weights_path"),
+            weights_sha256=cfg.get("weights_sha256"),
+            revision=cfg.get("revision"),
+            reference_pool=cfg.get("reference_pool"),
+        )
     if backend == "freevc":
-        return FreeVcAdapter()
+        return FreeVcAdapter(
+            processor=cfg.get("processor"),
+            weights_path=cfg.get("weights_path"),
+            weights_sha256=cfg.get("weights_sha256"),
+            revision=cfg.get("revision"),
+            reference_pool=cfg.get("reference_pool"),
+        )
     raise ValueError(f"지원하지 않는 목소리 변환 백엔드: {backend} (none | mcadams | knn_vc | freevc)")

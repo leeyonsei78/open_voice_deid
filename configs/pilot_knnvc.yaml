@@ -1,0 +1,73 @@
+# kNN-VC(MIT) callable runtime 연결용 파일럿 초안.
+# WavLM-large 등 라이선스가 확인되지 않은 가중치는 자동 다운로드하지 않는다.
+# 실행 PC에서 공개 MIT runtime의 processor와 검증된 weights_path를 연결한 뒤
+# 동일 입력·rng 길이 보존과 한국어 ASR 영향을 소량으로 확인한다.
+run_name: pilot_knnvc
+project: voice-deid-pilot
+seed: 20261218
+runs_dir: runs
+
+data:
+  n_train: 2
+  n_test: 2
+
+audio:
+  sample_rate: 16000
+  turn_gap_s: 0.35
+
+tts:
+  backend: edge_tts
+  cache_dir: cache/tts
+  rate: "+0%"
+  pitch: "+0Hz"
+
+asr:
+  pipeline:
+    backend: faster_whisper
+    name: pipeline
+    model: small
+    device: auto
+    compute_type: int8
+    beam_size: 5
+    vad_filter: true
+    language: ko
+  eval:
+    backend: faster_whisper
+    name: eval
+    model: large-v3
+    device: auto
+    compute_type: int8
+    beam_size: 5
+    vad_filter: false
+    language: ko
+
+detection:
+  base_margin_s: 0.12
+  low_conf_threshold: 0.60
+  low_conf_extra_margin_s: 0.08
+  min_digits: 8
+  llm:
+    enabled: false
+
+redaction:
+  method: silence
+  length_normalization:
+    enabled: true
+    duration_s: 1.5
+
+vc:
+  backend: knn_vc
+  revision: bshall/knn-vc
+  # weights_path/weights_sha256는 실행 PC에서 라이선스·체크섬 확인 뒤 주입한다.
+  segment_by_turn: true
+
+conditions: [A, B, C, D1, D2, S]
+embedding:
+  backend: spectral
+scoring:
+  bootstrap_n: 200
+  eer_bootstrap_n: 60
+  ci: 0.95
+  s1_attack_modes: [ignorant, lazy_informed]
+  s1_max_diff_pairs: 1000
+max_retries: 1

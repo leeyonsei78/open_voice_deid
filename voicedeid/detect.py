@@ -19,7 +19,9 @@ import json
 import re
 import urllib.error
 import urllib.request
+import traceback
 from dataclasses import dataclass
+from typing import Callable
 
 from .ko_text import extract_digit_runs, iter_amount_matches
 from .schema import (
@@ -207,6 +209,7 @@ class DeidTargetDetector:
         llm_cfg = cfg.get("llm") or {}
         self.llm = OllamaDetector(**{k: llm_cfg[k] for k in ("model", "host", "timeout_s") if k in llm_cfg}) if llm_cfg.get("enabled") else None
         self.detector_id = "rule_lexicon_v1" + ("+ollama" if self.llm is not None else "")
+        self._failures: list[dict] = []
 
     def model_info(self) -> dict:
         info = {"id": self.detector_id, "revision": "1", "weights_sha256": None, "backend": "rule_lexicon"}
@@ -335,16 +338,43 @@ class DeidTargetDetector:
         if self.llm is not None:
             try:
                 cands += self.llm.llm_candidates(asr)
-            except DetectorBackendError:
-                raise
-            cands.sort(key=lambda c: (c["char_start"], -(c["char_end"] - c["char_start"])))
-            kept: list[dict] = []
-            for c in cands:
-                if any(not (c["char_end"] <= k["char_start"] or c["char_start"] >= k["char_end"]) for k in kept):
-                    continue
-                kept.append(c)
-            cands = kept
+            except DetectorBackendError as e:
+                # LLM은 보강기이므로 연결·응답 오류가 규칙 탐지를 막지 않는다.
+                self._failures.append({
+                    "error": f"{type(e).__name__}: {e}",
+                    "traceback": traceback.format_exc(limit=3),
+                })
+            cands = _merge_candidates(cands)
         return self._finalize(asr, cands, duration)
+
+    def pop_failures(self) -> list[dict]:
+        failures = list(self._failures)
+        self._failures.clear()
+        return failures
+
+
+def _merge_candidates(cands: list[dict]) -> list[dict]:
+    """겹치는 후보는 긴 스팬, 같은 길이면 높은 confidence 우선으로 병합한다."""
+    ordered = sorted(
+        cands,
+        key=lambda c: (
+            -(int(c["char_end"]) - int(c["char_start"])),
+            -float(c.get("confidence", 0.0)),
+            int(c["char_start"]),
+        ),
+    )
+    kept: list[dict] = []
+    for candidate in ordered:
+        if any(
+            not (
+                candidate["char_end"] <= existing["char_start"]
+                or candidate["char_start"] >= existing["char_end"]
+            )
+            for existing in kept
+        ):
+            continue
+        kept.append(candidate)
+    return sorted(kept, key=lambda c: (c["char_start"], c["char_end"]))
 
 
 # ---------------------------------------------------------------------------
@@ -373,10 +403,17 @@ _CAT_FROM_STR = {
 class OllamaDetector:
     """Ollama 로컬 LLM 탐지기 인터페이스 (호출만 정의, 기본 비활성)."""
 
-    def __init__(self, model: str = "qwen2.5:14b", host: str = "http://localhost:11434", timeout_s: int = 60) -> None:
+    def __init__(
+        self,
+        model: str = "qwen2.5:14b",
+        host: str = "http://localhost:11434",
+        timeout_s: int = 60,
+        http_post: Callable[[str, bytes, float], bytes] | None = None,
+    ) -> None:
         self.model = model
         self.host = host.rstrip("/")
         self.timeout_s = timeout_s
+        self.http_post = http_post
 
     def model_info(self) -> dict:
         return {"id": f"ollama:{self.model}", "revision": "local", "weights_sha256": None, "backend": "ollama"}
@@ -384,10 +421,17 @@ class OllamaDetector:
     def llm_candidates(self, asr: AsrResult) -> list[dict]:
         prompt = _LLM_PROMPT.format(text=asr.text)
         body = json.dumps({"model": self.model, "prompt": prompt, "stream": False, "format": "json"}).encode("utf-8")
-        req = urllib.request.Request(f"{self.host}/api/generate", data=body, headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
+            if self.http_post is not None:
+                raw_response = self.http_post(f"{self.host}/api/generate", body, self.timeout_s)
+                payload = json.loads(raw_response.decode("utf-8") if isinstance(raw_response, bytes) else raw_response)
+            else:
+                req = urllib.request.Request(
+                    f"{self.host}/api/generate", data=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise DetectorBackendError(f"Ollama 호출 실패 ({self.host}, model={self.model}): {e}") from e
         try:

@@ -1,0 +1,91 @@
+# 프로토콜 동결 초안/최종 설정.
+# Step 1 파일럿의 기본 제거 방식(silence)과 1.5초 번호·금액 길이 정규화를
+# 유지하고, 순서 효과의 LN 조건 D2_LN을 추가한다. 데이터는 허구 대본이다.
+run_name: final
+project: voice-deid-pilot
+seed: 20261218
+runs_dir: runs
+
+data:
+  n_train: 30
+  n_test: 24
+
+audio:
+  sample_rate: 16000
+  turn_gap_s: 0.35
+
+tts:
+  backend: edge_tts
+  cache_dir: cache/tts
+  rate: "+0%"
+  pitch: "+0Hz"
+
+asr:
+  pipeline:
+    backend: faster_whisper
+    name: pipeline
+    model: small
+    device: auto
+    compute_type: int8
+    beam_size: 5
+    vad_filter: true
+    language: ko
+    revision: hf-main
+  eval:
+    backend: faster_whisper
+    name: eval
+    model: large-v3
+    device: auto
+    compute_type: int8
+    beam_size: 5
+    vad_filter: false
+    language: ko
+    revision: hf-main
+
+detection:
+  base_margin_s: 0.12
+  low_conf_threshold: 0.60
+  low_conf_extra_margin_s: 0.08
+  min_digits: 8
+  trigger_window_chars: 30
+  llm:
+    enabled: false
+    model: qwen2.5:14b
+    host: http://localhost:11434
+
+redaction:
+  method: silence
+  fade_ms: 5
+  merge_gap_s: 0.02
+  length_normalization:
+    enabled: true
+    duration_s: 1.5
+
+vc:
+  backend: mcadams
+  alpha: 0.90
+  lpc_order: 16
+  frame_len: 512
+  hop_len: 128
+  per_utterance_jitter: 0.08
+  alpha_min: 0.55
+  alpha_max: 0.97
+  segment_by_turn: true
+
+conditions: [A, B, C, D1, D2, S, D1_LN, D2_LN, S_LN]
+
+embedding:
+  backend: ecapa
+  source: speechbrain/spkrec-ecapa-voxceleb
+  savedir: cache/ecapa
+  device: cpu
+
+scoring:
+  bootstrap_n: 1000
+  eer_bootstrap_n: 400
+  ci: 0.95
+  s1_attack_modes: [ignorant, lazy_informed, semi_informed, semi_informed_plda, semi_informed_adapted]
+  s1_max_diff_pairs: 3000
+  semi_max_dim: 32
+
+max_retries: 1

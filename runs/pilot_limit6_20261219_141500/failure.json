@@ -1,0 +1,20 @@
+﻿{
+    "schema_version":  "1.0",
+    "evidence":  [
+                     "중단 시점의 프로세스 종료 기록",
+                     "이 문서의 시도 2 절"
+                 ],
+    "ended_utc":  "2026-12-19T09:50:50.0959606Z",
+    "preservation":  "원본 설정과 부분 실행 폴더를 보존하고, CPU 전용 설정으로 별도 run을 시작함",
+    "config":  "configs/pilot_local_pc.yaml",
+    "started_utc":  null,
+    "exit_code":  4294967295,
+    "reason":  "CPU 전용 PyTorch에서 평가용 faster-whisper large-v3 추론이 실행 시간 초과하여 사용자가 중단을 요청함",
+    "run_id":  "pilot_limit6_20261219_141500",
+    "status":  "ABORTED",
+    "stopped_pid":  6076,
+    "parent_run_id":  null,
+    "unknown_reasons":  {
+                            "started_utc":  "run id records local wall-clock time; original process did not persist a UTC start record before interruption"
+                        }
+}

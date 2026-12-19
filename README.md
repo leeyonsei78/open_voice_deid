@@ -137,3 +137,17 @@ OpenCode 대화창에 아래 중 하나를 넣으면 된다.
 - 또는 `OPENCODE_PROMPT.md` 내용 전체를 그대로 붙여넣기
 
 포함 범위: **Step 1** 집 PC 환경 점검 + 실모델 소량 파일럿(`configs/pilot_local_pc.yaml --limit 6`) → **Step 2** 재현성 하드닝(가중치 해시·환경 메타·`python -m voicedeid.verify`·`scripts/recompute_metrics.py`·프로토콜 동결) → **Step 3** 본실험 확장(Zeroth-Korean 어댑터 · kNN-VC/FreeVC · semi-informed 공격자 고도화 · Ollama 탐지기 · D1/D2·E1 분석 리포트) → **Step 4** 테스트·커밋·보고.
+
+### 재현성 하드닝 명령
+
+```powershell
+python -m voicedeid.verify --run-dir runs\<run_id>
+python scripts\recompute_metrics.py --run-dir runs\<run_id>
+python scripts\make_analysis_report.py --run-dir runs\<run_id>
+python -m voicedeid.verify --freeze --config configs\final.yaml --tag protocol-v1
+```
+
+새 run은 `embeddings.jsonl`과 산출물 sha256을 `manifest.json`에 저장한다. 검증기는
+산출물을 수정하지 않으며, 재계산기의 `--write`는 `recomputed\` 아래에만 쓴다.
+Zeroth-Korean을 사용할 때는 `configs/zeroth_s1.yaml`과 로컬 `data/zeroth/`를
+사용하고, 원음은 커밋하지 않는다.

@@ -28,10 +28,12 @@ from .manifest import (
     RunManifest,
     code_hash,
     collect_model_infos,
+    enrich_model_infos,
     environment_info,
     git_info,
     now_iso,
     protocol_hash,
+    sha256_file,
 )
 from .metrics import (
     KeywordClassifier,
@@ -46,6 +48,8 @@ from .metrics import (
     compute_u1,
     detection_matches_gold,
     fit_lda_projection,
+    fit_plda_backend,
+    build_plda_trials,
     holm_adjust,
     judge_leak,
     paired_bootstrap_eer_diff,
@@ -62,8 +66,9 @@ from .schema import (
     to_jsonable,
 )
 from .scripts_gen import generate_split
-from .tts import build_tts_backend, synthesize_dialogue
+from .tts import build_tts_backend, read_wav, synthesize_dialogue
 from .vc import build_anonymizer
+from .zeroth_adapter import build_zeroth_splits
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -133,15 +138,30 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
     data_cfg = cfg.get("data", {})
     n_train = int(data_cfg.get("n_train", 0))
     n_test = int(data_cfg.get("n_test", 12))
-    if limit_dialogues:
-        n_test = min(n_test, limit_dialogues)
-        n_train = min(n_train, limit_dialogues)
-    dialogues_train: list[Dialogue] = generate_split("train", n_train, seed) if n_train > 0 else []
-    dialogues_test: list[Dialogue] = generate_split("test", n_test, seed) if n_test > 0 else []
+    source_meta: dict = {}
+    if data_cfg.get("source") == "zeroth_korean":
+        zeroth_root = _resolve(data_cfg.get("zeroth_dir", "data/zeroth"), root, "data/zeroth")
+        dialogues_train, dialogues_test, source_meta = build_zeroth_splits(
+            zeroth_root,
+            n_speakers=int(data_cfg.get("n_speakers", 20)),
+            n_enroll_utts=int(data_cfg.get("n_enroll_utts", 2)),
+            n_test_utts=int(data_cfg.get("n_test_utts", 2)),
+            seed=seed,
+        )
+        if limit_dialogues:
+            dialogues_train = dialogues_train[:limit_dialogues]
+            dialogues_test = dialogues_test[:limit_dialogues]
+        n_train, n_test = len(dialogues_train), len(dialogues_test)
+    else:
+        if limit_dialogues:
+            n_test = min(n_test, limit_dialogues)
+            n_train = min(n_train, limit_dialogues)
+        dialogues_train = generate_split("train", n_train, seed) if n_train > 0 else []
+        dialogues_test = generate_split("test", n_test, seed) if n_test > 0 else []
     all_dialogues = {"train": dialogues_train, "test": dialogues_test}
 
     # 백엔드
-    tts = build_tts_backend(cfg.get("tts", {}), root)
+    tts = None if data_cfg.get("source") == "zeroth_korean" else build_tts_backend(cfg.get("tts", {}), root)
     asr_cfg = cfg.get("asr", {})
     pipeline_asr = build_asr_backend(asr_cfg.get("pipeline", {"backend": "mock"}), root, name="pipeline")
     eval_asr_backend = build_asr_backend(asr_cfg.get("eval", {"backend": "mock"}), root, name="eval")
@@ -177,20 +197,38 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
         }),
         seed=seed,
     )
+    if source_meta:
+        manifest.fictional_notice = (
+            "Zeroth-Korean 공개 음성은 CC BY 4.0 출처를 따르며, "
+            "내부망 자료·실제 상담 녹취·실제 보험 고객 자료를 포함하지 않는다."
+        )
+        manifest.notes.append("data_source=" + json.dumps(source_meta, ensure_ascii=False, sort_keys=True))
+    for note in cfg.get("notes", []) or []:
+        manifest.notes.append(str(note))
 
     # 합성음
     audio_by_dialogue: dict[str, tuple[np.ndarray, int]] = {}
     dialogue_by_id: dict[str, Dialogue] = {}
     for split, ds in all_dialogues.items():
         for d in ds:
-            da = synthesize_dialogue(d, tts, sr=sr, turn_gap_s=turn_gap_s)
-            audio_by_dialogue[d.dialogue_id] = (da.audio, da.sr)
+            if d.audio_path:
+                source_audio, source_sr = read_wav(d.audio_path)
+                if source_sr != sr:
+                    raise ValueError(f"Zeroth 샘플레이트 불일치: {source_sr} != {sr}")
+                d.duration = round(len(source_audio) / source_sr, 4)
+                for turn in d.turns:
+                    turn.start, turn.end = 0.0, d.duration
+                audio_by_dialogue[d.dialogue_id] = (source_audio.astype(np.float32), source_sr)
+            else:
+                da = synthesize_dialogue(d, tts, sr=sr, turn_gap_s=turn_gap_s)
+                audio_by_dialogue[d.dialogue_id] = (da.audio, da.sr)
             dialogue_by_id[d.dialogue_id] = d
 
     # 원시 기록·임베딩·전사문 수집
     records: list[RunRecord] = []
     transcripts: dict[str, dict[str, dict[str, str]]] = {}          # split → cond → dialogue_id → text
     embs: dict[str, dict[str, list]] = {}                            # split → cond → [(utt, spk, vec)]
+    embedding_rows: list[dict] = []
     max_retries = int(cfg.get("max_retries", 0))
 
     t_start = time.time()
@@ -206,6 +244,15 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                     try:
                         t0 = time.time()
                         out = run_condition(d, audio0, sr0, cond, services)
+                        for failure in getattr(detector, "pop_failures", lambda: [])():
+                            manifest.failures.append({
+                                "split": split,
+                                "dialogue_id": d.dialogue_id,
+                                "condition": cond.id,
+                                "attempt": attempt,
+                                "error": failure.get("error", "탐지기 fallback"),
+                                "traceback": failure.get("traceback", ""),
+                            })
                         t1 = time.time()
                         ev = eval_asr_backend.transcribe(out.audio, sr0)
                         t2 = time.time()
@@ -214,7 +261,19 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                         rec.retries = attempt
                         records.append(rec)
                         transcripts[split][cond.id][d.dialogue_id] = ev.text
-                        embs[split][cond.id].extend(extract_utterance_embeddings(out.audio, sr0, d, embedder))
+                        extracted = extract_utterance_embeddings(out.audio, sr0, d, embedder)
+                        embs[split][cond.id].extend(extracted)
+                        for turn_id, speaker_id, vector in extracted:
+                            vec = np.asarray(vector, dtype=np.float32).reshape(-1)
+                            embedding_rows.append({
+                                "split": split,
+                                "condition": cond.id,
+                                "dialogue_id": d.dialogue_id,
+                                "turn_id": turn_id,
+                                "speaker_id": speaker_id,
+                                "dim": int(vec.size),
+                                "vector": vec.tolist(),
+                            })
                         if verbose:
                             print(f"[{split}] {d.dialogue_id} {cond.id}: L1={(rec.n_leak_full + rec.n_leak_partial)}/{rec.n_gold} "
                                   f"R1={rec.r1_matched}/{rec.n_gold} O1={rec.o1:.3f} U1={rec.u1:.3f}", flush=True)
@@ -295,6 +354,17 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                 W = fit_lda_projection(X, labels, max_dim=int(scoring.get("semi_max_dim", 32)))
                 proj_test = [(u, s, apply_projection(v.reshape(1, -1), W)[0]) for u, s, v in test_e]
                 tri = build_trials(proj_test, proj_test, max_diff_pairs=max_diff_pairs, seed=seed)
+            elif mode in ("semi_informed_plda", "semi_informed_adapted"):
+                if len(train_e) < 8:
+                    continue
+                X = np.vstack([v for _u, _s, v in train_e])
+                labels = [s for _u, s, _v in train_e]
+                if len(set(labels)) < 2:
+                    continue
+                plda = fit_plda_backend(
+                    X, labels, max_dim=int(scoring.get("semi_max_dim", 32)),
+                )
+                tri = build_plda_trials(test_e, test_e, plda, max_diff_pairs=max_diff_pairs, seed=seed)
             if tri is None or tri.scores.size == 0:
                 continue
             eer, lo, hi = bootstrap_eer_ci(tri, n_boot=eer_boot, conf=ci_level, seed=seed + 17)
@@ -387,13 +457,28 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
     _write_metrics_csv(out_dir / "metrics.csv", summary, cond_ids)
     _write_comparisons_csv(out_dir / "comparisons.csv", comparisons)
     (out_dir / "config_resolved.json").write_text(canonical_json(cfg), encoding="utf-8")
+    with open(out_dir / "embeddings.jsonl", "w", encoding="utf-8") as f:
+        for row in embedding_rows:
+            f.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+    manifest.models = enrich_model_infos(manifest.models, root, cfg)
     manifest.notes.append(f"elapsed_s={round(time.time() - t_start, 2)}")
-    manifest.save(out_dir / "manifest.json")
     (out_dir / "report.md").write_text(
         render_report(manifest, cfg, cond_ids, summary, comparisons, subgroup, s1_results, attack_modes,
                       len(dialogues_train), len(dialogues_test)),
         encoding="utf-8",
     )
+    artifact_names = (
+        "raw.jsonl", "metrics.csv", "comparisons.csv",
+        "config_resolved.json", "report.md", "embeddings.jsonl",
+    )
+    manifest.artifacts = {
+        name: {
+            "sha256": sha256_file(out_dir / name),
+            "bytes": (out_dir / name).stat().st_size,
+        }
+        for name in artifact_names
+    }
+    manifest.save(out_dir / "manifest.json")
     return out_dir
 
 
@@ -418,7 +503,10 @@ def _evaluate(dialogue: Dialogue, cond, out, eval_asr, split: str, sr: int = 160
                     g, lj, out.detection, out.redaction, out.pipeline_asr, oracle=cond.oracle
                 )
                 causes[lj.cause] = causes.get(lj.cause, 0) + 1
-        leaks.append(to_jsonable(lj))
+        leak = to_jsonable(lj)
+        # 독립 재계산기가 화자 단위 부트스트랩을 재현할 수 있도록 저장한다.
+        leak["speaker_id"] = g.speaker_id
+        leaks.append(leak)
     r1_matched = sum(1 for g in dialogue.gold if detection_matches_gold(out.detection, g)) if out.detection else 0
     o1, over_s, ns_s = compute_o1(dialogue.gold, out.redaction, duration)
     errors, ref_len, u1 = compute_u1(dialogue, eval_asr, out.redaction)
@@ -445,6 +533,18 @@ def _evaluate(dialogue: Dialogue, cond, out, eval_asr, split: str, sr: int = 160
         leaks=leaks,
         intervals=[to_jsonable(iv) for iv in (out.redaction.intervals if out.redaction else [])],
         detection_spans=[to_jsonable(s) for s in (out.detection.spans if out.detection else [])],
+        gold_spans=[
+            {
+                "item_id": g.item_id,
+                "category": g.category.value,
+                "subtype": g.subtype,
+                "char_start": g.char_start,
+                "char_end": g.char_end,
+                "time_start": g.time_start,
+                "time_end": g.time_end,
+            }
+            for g in dialogue.gold
+        ],
         pipeline_asr_text=out.pipeline_asr.text if out.pipeline_asr else None,
         eval_asr_text=eval_asr.text,
     )
@@ -510,7 +610,7 @@ def _summarize(records, cond_ids, dialogues_test, s1_results, attack_modes, ci_l
             "e1_other": causes.get("other", 0) / n_leaks if n_leaks else float("nan"),
             "s1": s1,
         }
-        for mode in attack_modes:
+        for mode in ("ignorant", "lazy_informed", "semi_informed", "semi_informed_plda", "semi_informed_adapted"):
             m = s1.get(mode)
             row[f"s1_{mode}_eer"] = m["eer"] if m else float("nan")
             row[f"s1_{mode}_ci_low"] = m["ci_low"] if m else float("nan")

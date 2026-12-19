@@ -8,7 +8,15 @@ venv/
 
 # 로컬 캐시(모델 가중치·TTS 캐시) — 저장소에 넣지 않는다
 cache/
+data/
 *.wav
+*.npy
+*.bin
+*.ckpt
+*.pt
+*.pth
+*.safetensors
+*.onnx
 
 # 실행 산출물 중 중간 점검용
 runs/_dev*/ 

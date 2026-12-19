@@ -222,13 +222,21 @@ class EdgeTtsBackend:
     name = "edge_tts"
 
     def __init__(self, cache_dir: str | Path, rate: str = "+0%", pitch: str = "+0Hz", sr: int = SR,
-                 vary_by_speaker: bool = True) -> None:
+                 vary_by_speaker: bool = True, fallback_voices: dict[str, str] | None = None) -> None:
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.rate = rate
         self.pitch = pitch
         self.sr = sr
         self.vary_by_speaker = vary_by_speaker
+        # Edge TTS 보이스 서비스가 일시적으로 특정 보이스 연결을 닫을 수 있다.
+        # 공개·합성 자료 파일럿에서는 동일 언어·성별의 대체 보이스를 사용하되,
+        # 실제 사용 보이스와 fallback은 manifest에 남긴다.
+        self.fallback_voices = fallback_voices or {
+            "ko-KR-HyunsuMultilingualNeural": "ko-KR-InJoonNeural",
+        }
+        self.used_voices: set[str] = set()
+        self.fallback_events: list[dict[str, str]] = []
 
     def _speaker_params(self, profile: SpeakerProfile) -> tuple[str, str]:
         """한국어 보이스가 3종뿐이므로 화자 id 해시로 rate/pitch 를 미세 변형해 목소리를 조금씩 다르게 한다."""
@@ -250,6 +258,10 @@ class EdgeTtsBackend:
             "revision": f"edge-tts-{ver}",
             "weights_sha256": None,
             "backend": "edge_tts",
+            "voices": sorted(self.used_voices),
+            "fallback_events": list(self.fallback_events),
+            "rate": self.rate,
+            "pitch": self.pitch,
             "note": "외부 합성 TTS(공개·합성 자료에만 사용)",
         }
 
@@ -292,25 +304,47 @@ class EdgeTtsBackend:
 
     def synthesize_turn(self, text: str, profile: SpeakerProfile, turn_id: str = "") -> TurnAudio:
         rate, pitch = self._speaker_params(profile)
-        key = self._key(text, profile.voice, rate, pitch)
-        wav_path = self.cache_dir / f"{key}.npy"
-        json_path = self.cache_dir / f"{key}.json"
-        if wav_path.exists() and json_path.exists():
-            audio = np.load(wav_path).astype(np.float32)
-            meta = json.loads(json_path.read_text(encoding="utf-8"))
-            return TurnAudio(audio=audio, sr=self.sr, words=meta["words"], char_times=[tuple(x) for x in meta["char_times"]])
-        try:
-            mp3, bounds = asyncio.run(self._collect(text, profile.voice, rate, pitch))
-        except Exception as e:  # 네트워크·보이스 오류를 명확히
-            raise TtsBackendError(f"edge-tts 합성 실패 (voice={profile.voice}): {type(e).__name__}: {e}") from e
+        requested_voice = profile.voice
+        voices = [requested_voice]
+        fallback = self.fallback_voices.get(requested_voice)
+        if fallback and fallback not in voices:
+            voices.append(fallback)
+        last_error: Exception | None = None
+        for voice in voices:
+            key = self._key(text, voice, rate, pitch)
+            wav_path = self.cache_dir / f"{key}.npy"
+            json_path = self.cache_dir / f"{key}.json"
+            if wav_path.exists() and json_path.exists():
+                audio = np.load(wav_path).astype(np.float32)
+                meta = json.loads(json_path.read_text(encoding="utf-8"))
+                self.used_voices.add(meta.get("voice", voice))
+                return TurnAudio(audio=audio, sr=self.sr, words=meta["words"], char_times=[tuple(x) for x in meta["char_times"]])
+            try:
+                mp3, bounds = asyncio.run(self._collect(text, voice, rate, pitch))
+                self.used_voices.add(voice)
+                if voice != requested_voice:
+                    self.fallback_events.append({"requested": requested_voice, "used": voice, "turn_id": turn_id})
+                break
+            except Exception as e:  # 네트워크·보이스 오류를 명확히
+                last_error = e
+        else:
+            assert last_error is not None
+            raise TtsBackendError(
+                f"edge-tts 합성 실패 (voice={requested_voice}): "
+                f"{type(last_error).__name__}: {last_error}"
+            ) from last_error
         if not mp3:
-            raise TtsBackendError(f"edge-tts 가 빈 오디오를 반환했습니다 (voice={profile.voice})")
+            raise TtsBackendError(f"edge-tts 가 빈 오디오를 반환했습니다 (voice={requested_voice})")
         audio = self._decode_mp3(mp3).astype(np.float32)
         char_times = align_boundaries_to_chars(text, bounds)
         words = [{"text": b["text"], "start": float(b["start"]), "end": float(b["end"])} for b in bounds]
         np.save(wav_path, audio)
         json_path.write_text(
-            json.dumps({"words": words, "char_times": [list(ct) for ct in char_times]}, ensure_ascii=False),
+            json.dumps(
+                {"voice": voice, "rate": rate, "pitch": pitch, "words": words,
+                 "char_times": [list(ct) for ct in char_times]},
+                ensure_ascii=False,
+            ),
             encoding="utf-8",
         )
         return TurnAudio(audio=audio, sr=self.sr, words=words, char_times=char_times)
@@ -406,7 +440,8 @@ def build_tts_backend(cfg: dict, root: str | Path | None = None):
         if root is not None:
             cache = Path(root) / cache
         return EdgeTtsBackend(cache_dir=cache, rate=cfg.get("rate", "+0%"), pitch=cfg.get("pitch", "+0Hz"),
-                              vary_by_speaker=bool(cfg.get("vary_by_speaker", True)))
+                              vary_by_speaker=bool(cfg.get("vary_by_speaker", True)),
+                              fallback_voices=cfg.get("fallback_voices"))
     raise TtsBackendError(f"지원하지 않는 TTS 백엔드: {backend} (mock | edge_tts)")
 
 

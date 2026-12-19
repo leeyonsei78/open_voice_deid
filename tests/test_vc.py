@@ -8,6 +8,7 @@ from voicedeid.vc import (
     McAdamsAnonymizer,
     MockVcAnonymizer,
     NoAnonymizer,
+    VcBackendError,
     build_anonymizer,
     levinson_durbin,
     peaking_biquad,
@@ -88,12 +89,25 @@ def test_peaking_biquad_gain_and_mock_vc_decode_stays_exact(small_test_dialogue,
 
 
 def test_adapters_placeholder_and_builder():
-    with pytest.raises(NotImplementedError):
-        KnnVcAdapter()
-    with pytest.raises(NotImplementedError):
-        FreeVcAdapter()
+    for adapter in (KnnVcAdapter(), FreeVcAdapter()):
+        assert adapter.model_info()["license"] == "MIT"
+        with pytest.raises(VcBackendError, match="runtime"):
+            adapter.process(np.zeros(160, dtype=np.float32), 16000)
     assert isinstance(build_anonymizer({"backend": "none"}), NoAnonymizer)
     assert isinstance(build_anonymizer({"backend": "mcadams"}), McAdamsAnonymizer)
     assert isinstance(build_anonymizer({"backend": "mock"}), MockVcAnonymizer)
     with pytest.raises(ValueError):
         build_anonymizer({"backend": "unknown"})
+
+
+def test_external_vc_preserves_length_and_is_deterministic():
+    def processor(audio, sr, reference=None):
+        return np.asarray(audio[:-7:2], dtype=np.float32), sr // 2
+
+    adapter = KnnVcAdapter(processor=processor, reference_pool=["r0", "r1"])
+    x = np.linspace(-1, 1, 1001, dtype=np.float32)
+    y1 = adapter.process(x, 16000, rng=np.random.default_rng(5))
+    y2 = adapter.process(x, 16000, rng=np.random.default_rng(5))
+    assert y1.shape == x.shape and np.all(np.isfinite(y1))
+    assert np.array_equal(y1, y2)
+    assert adapter.model_info()["last_meta"]["output_samples"] == len(x)

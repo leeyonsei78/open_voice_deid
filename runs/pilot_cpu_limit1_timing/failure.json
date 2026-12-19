@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "run_id": "pilot_cpu_limit1_timing",
+  "status": "FAILED",
+  "recorded_utc": "2026-12-19T12:11:08.261878+00:00",
+  "config": "configs/pilot_local_pc_cpu.yaml",
+  "cause": "SpeechBrain ECAPA가 Windows HF 캐시 파일을 symlink로 savedir에 연결하려다 WinError 1314 발생",
+  "secondary_bug": "records/transcripts/embs/embedding_rows가 임베딩 추출 전에 커밋되어 max_retries=1 재시도에서 조건 기록이 중복됨",
+  "evidence": {
+    "raw_records": 48,
+    "unique_condition_keys": 16,
+    "duplicate_raw_rows": 32,
+    "error_records": 16,
+    "manifest_failures": 32,
+    "embeddings_jsonl_rows": 0,
+    "timing_note": "C/D1/D1_LN/D2 조건 처리 약 15초, 평가 ASR 약 32초",
+    "raw_path": "raw.jsonl",
+    "manifest_path": "manifest.json"
+  },
+  "disposition": "원시 산출물을 보존하고 코드 수정·회귀 테스트 후 재실험하지 않음",
+  "fixes": [
+    "EncoderClassifier.from_hparams에 LocalStrategy.COPY 지정",
+    "임베딩 추출 성공 후에만 조건 상태를 일괄 커밋",
+    "조건 완료 즉시 raw.jsonl/embeddings.jsonl 원자적 저장 및 --resume 추가"
+  ]
+}

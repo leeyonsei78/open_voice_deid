@@ -14,6 +14,7 @@ import csv
 import datetime as _dt
 import json
 import math
+import os
 import time
 import traceback
 from pathlib import Path
@@ -119,11 +120,169 @@ def extract_utterance_embeddings(audio: np.ndarray, sr: int, dialogue: Dialogue,
     return out
 
 
+def _record_key(record: RunRecord) -> tuple[str, str, str]:
+    return record.split, record.dialogue_id, record.condition
+
+
+def _embedding_key(row: dict) -> tuple[str, str, str, str, str]:
+    return (
+        row["split"], row["condition"], row["dialogue_id"],
+        row["turn_id"], row["speaker_id"],
+    )
+
+
+class _ProgressState:
+    """조건 단위 커밋 상태.
+
+    임베딩 추출까지 성공하기 전에는 아무 공유 상태도 변경하지 않는다.
+    따라서 임베딩 단계에서 재시도되어도 raw/transcript/embedding 행이
+    중복되지 않는다.
+    """
+
+    def __init__(self) -> None:
+        self.records: list[RunRecord] = []
+        self._record_keys: set[tuple[str, str, str]] = set()
+        self.transcripts: dict[str, dict[str, dict[str, str]]] = {}
+        self.embs: dict[str, dict[str, list]] = {}
+        self.embedding_rows: list[dict] = []
+        self._embedding_keys: set[tuple[str, str, str, str, str]] = set()
+
+    @classmethod
+    def load(cls, out_dir: Path) -> "_ProgressState":
+        state = cls()
+        raw_path = out_dir / "raw.jsonl"
+        if raw_path.exists():
+            for line_no, line in enumerate(raw_path.read_text(encoding="utf-8").splitlines(), 1):
+                if not line.strip():
+                    continue
+                try:
+                    record = RunRecord(**json.loads(line))
+                except Exception as exc:
+                    raise ValueError(f"resume raw.jsonl {line_no}행 파싱 실패: {exc}") from exc
+                key = _record_key(record)
+                if key in state._record_keys:
+                    raise ValueError(f"resume raw.jsonl 중복 조건: {key}")
+                state._record_keys.add(key)
+                state.records.append(record)
+                state.transcripts.setdefault(record.split, {}).setdefault(record.condition, {})[
+                    record.dialogue_id
+                ] = record.eval_asr_text or ""
+        embedding_path = out_dir / "embeddings.jsonl"
+        if embedding_path.exists():
+            for line_no, line in enumerate(embedding_path.read_text(encoding="utf-8").splitlines(), 1):
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line)
+                    key = _embedding_key(row)
+                except Exception as exc:
+                    raise ValueError(f"resume embeddings.jsonl {line_no}행 파싱 실패: {exc}") from exc
+                if key in state._embedding_keys:
+                    raise ValueError(f"resume embeddings.jsonl 중복 행: {key}")
+                state._embedding_keys.add(key)
+                state.embedding_rows.append(row)
+        state._rebuild_embeddings()
+        return state
+
+    def _upsert_record(self, record: RunRecord) -> None:
+        key = _record_key(record)
+        if key in self._record_keys:
+            for index, previous in enumerate(self.records):
+                if _record_key(previous) == key:
+                    self.records[index] = record
+                    break
+        else:
+            self._record_keys.add(key)
+            self.records.append(record)
+
+    def _replace_embedding_rows(
+        self,
+        condition_key: tuple[str, str, str],
+        rows: list[dict],
+    ) -> None:
+        self.embedding_rows[:] = [
+            row for row in self.embedding_rows
+            if (row["split"], row["dialogue_id"], row["condition"]) != (
+                condition_key[0], condition_key[1], condition_key[2],
+            )
+        ]
+        seen: set[tuple[str, str, str, str, str]] = set()
+        for row in rows:
+            key = _embedding_key(row)
+            if key in seen:
+                raise ValueError(f"조건 내부 임베딩 중복: {key}")
+            seen.add(key)
+        self.embedding_rows.extend(rows)
+        self._embedding_keys = {_embedding_key(row) for row in self.embedding_rows}
+
+    def _rebuild_embeddings(self) -> None:
+        self.embs.clear()
+        for row in self.embedding_rows:
+            self.embs.setdefault(row["split"], {}).setdefault(row["condition"], []).append(
+                (
+                    row["turn_id"],
+                    row["speaker_id"],
+                    np.asarray(row["vector"], dtype=np.float32),
+                )
+            )
+
+    def commit_success(
+        self,
+        record: RunRecord,
+        eval_text: str,
+        extracted: list[tuple[str, str, np.ndarray]],
+    ) -> None:
+        rows = []
+        for turn_id, speaker_id, vector in extracted:
+            vec = np.asarray(vector, dtype=np.float32).reshape(-1)
+            rows.append({
+                "split": record.split,
+                "condition": record.condition,
+                "dialogue_id": record.dialogue_id,
+                "turn_id": turn_id,
+                "speaker_id": speaker_id,
+                "dim": int(vec.size),
+                "vector": vec.tolist(),
+            })
+        self._upsert_record(record)
+        self.transcripts.setdefault(record.split, {}).setdefault(record.condition, {})[
+            record.dialogue_id
+        ] = eval_text
+        self._replace_embedding_rows(_record_key(record), rows)
+        self._rebuild_embeddings()
+
+    def commit_failure(self, record: RunRecord) -> None:
+        self._upsert_record(record)
+        self.transcripts.setdefault(record.split, {}).setdefault(record.condition, {})[
+            record.dialogue_id
+        ] = ""
+        self._replace_embedding_rows(_record_key(record), [])
+        self._rebuild_embeddings()
+
+
+def _write_jsonl_atomic(path: Path, rows: list[dict | RunRecord]) -> None:
+    temp = path.with_name(path.name + ".tmp")
+    with temp.open("w", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(dumps(row) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temp, path)
+
+
+def _persist_progress(out_dir: Path, state: _ProgressState) -> None:
+    # embeddings를 먼저 저장한다. raw.jsonl에 성공 조건이 보이는 시점에는
+    # 대응 임베딩도 이미 존재하도록 해 resume 중 부분 커밋을 안전하게 한다.
+    _write_jsonl_atomic(out_dir / "embeddings.jsonl", state.embedding_rows)
+    _write_jsonl_atomic(out_dir / "raw.jsonl", state.records)
+
+
 # ---------------------------------------------------------------------------
 # 실행
 # ---------------------------------------------------------------------------
 def run_experiment(config_path: str | Path, out_override: str | None = None, run_id: str | None = None,
-                   limit_dialogues: int | None = None, verbose: bool = True) -> Path:
+                   limit_dialogues: int | None = None, verbose: bool = True,
+                   resume: bool = False) -> Path:
     cfg, root, cfg_path = load_config(config_path)
     seed = int(cfg.get("seed", 0))
     runs_dir = _resolve(out_override or cfg.get("runs_dir", "runs"), root, "runs")
@@ -131,6 +290,19 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
     rid = run_id or f"{cfg.get('run_name', 'run')}_{stamp}"
     out_dir = runs_dir / rid
     out_dir.mkdir(parents=True, exist_ok=True)
+    resolved_config = canonical_json(cfg)
+    if resume:
+        resolved_path = out_dir / "config_resolved.json"
+        if not resolved_path.exists():
+            raise FileNotFoundError(f"resume 설정 기록이 없습니다: {resolved_path}")
+        if resolved_path.read_text(encoding="utf-8") != resolved_config:
+            raise ValueError("resume 설정이 기존 config_resolved.json과 다릅니다")
+        progress = _ProgressState.load(out_dir)
+    else:
+        if (out_dir / "raw.jsonl").exists() or (out_dir / "embeddings.jsonl").exists():
+            raise FileExistsError(f"기존 run입니다. 이어 하려면 --resume을 사용하세요: {out_dir}")
+        progress = _ProgressState()
+    (out_dir / "config_resolved.json").write_text(resolved_config, encoding="utf-8")
 
     cond_ids: list[str] = list(cfg.get("conditions", ["A", "B", "C", "D1", "D2", "S"]))
     conditions = [get_condition(c) for c in cond_ids]
@@ -224,11 +396,11 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                 audio_by_dialogue[d.dialogue_id] = (da.audio, da.sr)
             dialogue_by_id[d.dialogue_id] = d
 
-    # 원시 기록·임베딩·전사문 수집
-    records: list[RunRecord] = []
-    transcripts: dict[str, dict[str, dict[str, str]]] = {}          # split → cond → dialogue_id → text
-    embs: dict[str, dict[str, list]] = {}                            # split → cond → [(utt, spk, vec)]
-    embedding_rows: list[dict] = []
+    # 원시 기록·임베딩·전사문 수집. 모든 공유 상태는 조건 성공 후 progress가 커밋한다.
+    records = progress.records
+    transcripts = progress.transcripts
+    embs = progress.embs
+    embedding_rows = progress.embedding_rows
     max_retries = int(cfg.get("max_retries", 0))
 
     t_start = time.time()
@@ -239,6 +411,10 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
         for d in ds:
             audio0, sr0 = audio_by_dialogue[d.dialogue_id]
             for cond in conditions:
+                key = (split, d.dialogue_id, cond.id)
+                existing = next((record for record in records if _record_key(record) == key), None)
+                if resume and existing is not None and existing.error is None:
+                    continue
                 attempt = 0
                 while True:
                     try:
@@ -259,21 +435,9 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                         rec = _evaluate(dialogue=d, cond=cond, out=out, eval_asr=ev, split=split, sr=sr0)
                         rec.timings_s = {"condition": round(t1 - t0, 4), "eval_asr": round(t2 - t1, 4)}
                         rec.retries = attempt
-                        records.append(rec)
-                        transcripts[split][cond.id][d.dialogue_id] = ev.text
                         extracted = extract_utterance_embeddings(out.audio, sr0, d, embedder)
-                        embs[split][cond.id].extend(extracted)
-                        for turn_id, speaker_id, vector in extracted:
-                            vec = np.asarray(vector, dtype=np.float32).reshape(-1)
-                            embedding_rows.append({
-                                "split": split,
-                                "condition": cond.id,
-                                "dialogue_id": d.dialogue_id,
-                                "turn_id": turn_id,
-                                "speaker_id": speaker_id,
-                                "dim": int(vec.size),
-                                "vector": vec.tolist(),
-                            })
+                        progress.commit_success(rec, ev.text, extracted)
+                        _persist_progress(out_dir, progress)
                         if verbose:
                             print(f"[{split}] {d.dialogue_id} {cond.id}: L1={(rec.n_leak_full + rec.n_leak_partial)}/{rec.n_gold} "
                                   f"R1={rec.r1_matched}/{rec.n_gold} O1={rec.o1:.3f} U1={rec.u1:.3f}", flush=True)
@@ -293,8 +457,8 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                             speakers=[s.speaker_id for s in d.speakers], n_gold=len(d.gold),
                             duration=d.duration, error=f"{type(e).__name__}: {e}", retries=attempt,
                         )
-                        records.append(rec)
-                        transcripts[split][cond.id][d.dialogue_id] = ""
+                        progress.commit_failure(rec)
+                        _persist_progress(out_dir, progress)
                         break
 
     # ---- U2 상담 유형 분류 (조건별: train 전사문으로 학습 → test 예측) ----
@@ -451,15 +615,9 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
     subgroup = _subgroup_analysis(test_recs, cond_ids, dialogue_by_id)
 
     # ---- 저장 ----
-    with open(out_dir / "raw.jsonl", "w", encoding="utf-8") as f:
-        for r in records:
-            f.write(dumps(r) + "\n")
     _write_metrics_csv(out_dir / "metrics.csv", summary, cond_ids)
     _write_comparisons_csv(out_dir / "comparisons.csv", comparisons)
-    (out_dir / "config_resolved.json").write_text(canonical_json(cfg), encoding="utf-8")
-    with open(out_dir / "embeddings.jsonl", "w", encoding="utf-8") as f:
-        for row in embedding_rows:
-            f.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+    _persist_progress(out_dir, progress)
     manifest.models = enrich_model_infos(manifest.models, root, cfg)
     manifest.notes.append(f"elapsed_s={round(time.time() - t_start, 2)}")
     (out_dir / "report.md").write_text(
@@ -835,9 +993,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--run-id", default=None, help="실행 id (기본: run_name_타임스탬프)")
     ap.add_argument("--limit", type=int, default=None, help="test/train 대화 수 상한 (빠른 점검용)")
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--resume", action="store_true", help="기존 run의 성공 조건을 건너뛰고 이어서 실행")
     args = ap.parse_args(argv)
     out = run_experiment(args.config, out_override=args.out, run_id=args.run_id,
-                         limit_dialogues=args.limit, verbose=not args.quiet)
+                         limit_dialogues=args.limit, verbose=not args.quiet, resume=args.resume)
     print(f"완료: {out}")
     return 0
 

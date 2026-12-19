@@ -1,0 +1,595 @@
+{
+  "run_id": "pilot_cpu_limit1_timing",
+  "created_at": "2026-12-19T20:39:26+09:00",
+  "config_path": "C:\\work\\open_voice_deid\\configs\\pilot_local_pc_cpu.yaml",
+  "config": {
+    "run_name": "pilot_local_pc_cpu",
+    "project": "voice-deid-pilot",
+    "seed": 20261218,
+    "runs_dir": "runs",
+    "data": {
+      "n_train": 30,
+      "n_test": 24
+    },
+    "audio": {
+      "sample_rate": 16000,
+      "turn_gap_s": 0.35
+    },
+    "tts": {
+      "backend": "edge_tts",
+      "cache_dir": "cache/tts",
+      "rate": "+0%",
+      "pitch": "+0Hz"
+    },
+    "asr": {
+      "pipeline": {
+        "backend": "faster_whisper",
+        "name": "pipeline",
+        "model": "small",
+        "device": "cpu",
+        "compute_type": "int8",
+        "beam_size": 5,
+        "vad_filter": true,
+        "language": "ko",
+        "revision": "hf-main"
+      },
+      "eval": {
+        "backend": "faster_whisper",
+        "name": "eval",
+        "model": "large-v3-turbo",
+        "device": "cpu",
+        "compute_type": "int8",
+        "beam_size": 5,
+        "vad_filter": false,
+        "language": "ko",
+        "revision": "hf-main"
+      }
+    },
+    "detection": {
+      "base_margin_s": 0.12,
+      "low_conf_threshold": 0.6,
+      "low_conf_extra_margin_s": 0.08,
+      "min_digits": 8,
+      "trigger_window_chars": 30,
+      "llm": {
+        "enabled": false,
+        "model": "qwen2.5:14b",
+        "host": "http://localhost:11434"
+      }
+    },
+    "redaction": {
+      "method": "silence",
+      "fade_ms": 5,
+      "merge_gap_s": 0.02,
+      "length_normalization": {
+        "enabled": true,
+        "duration_s": 1.5
+      }
+    },
+    "vc": {
+      "backend": "mcadams",
+      "alpha": 0.9,
+      "lpc_order": 16,
+      "frame_len": 512,
+      "hop_len": 128,
+      "per_utterance_jitter": 0.08,
+      "alpha_min": 0.55,
+      "alpha_max": 0.97,
+      "segment_by_turn": true
+    },
+    "conditions": [
+      "A",
+      "B",
+      "C",
+      "D1",
+      "D2",
+      "S",
+      "D1_LN",
+      "S_LN"
+    ],
+    "embedding": {
+      "backend": "ecapa",
+      "source": "speechbrain/spkrec-ecapa-voxceleb",
+      "savedir": "cache/ecapa",
+      "device": "cpu"
+    },
+    "scoring": {
+      "bootstrap_n": 1000,
+      "eer_bootstrap_n": 400,
+      "ci": 0.95,
+      "s1_attack_modes": [
+        "ignorant",
+        "lazy_informed",
+        "semi_informed"
+      ],
+      "s1_max_diff_pairs": 3000,
+      "semi_max_dim": 32
+    },
+    "max_retries": 1,
+    "notes": [
+      "CPU 전용 PyTorch로 원본 large-v3 파일럿이 실행 시간 초과하여 별도 CPU 설정 사용",
+      "asr.eval은 large-v3-turbo/int8/cpu이며 medium은 사용하지 않음",
+      "speaker embedding은 SpeechBrain ECAPA/cpu를 그대로 유지"
+    ]
+  },
+  "protocol_hash": "cc83f7f2cb3d947c9cbe8ff91696fb8dc11c5457bdd45dd5f63769e271d6ad98",
+  "code_hash": "e35f9770aeb8fd531f4d26623b50eca497f1332c29275140c4ae96ff6c324136",
+  "git": {
+    "commit": "1dbdfefb7e1716aa9ed6312104fbe6e4e47c1b64",
+    "branch": "feat/pilot-local-pc",
+    "dirty": true,
+    "has_remote": true
+  },
+  "environment": {
+    "python": "3.13.3",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 151 Stepping 5, GenuineIntel",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "voicedeid": "0.1.0",
+    "pip_freeze": [
+      "aiohappyeyeballs==2.7.1",
+      "aiohttp==3.14.5",
+      "aiosignal==1.4.0",
+      "anyio==4.16.0",
+      "attrs==26.1.0",
+      "av==19.1.0",
+      "certifi==2026.11.20",
+      "cffi==2.1.1",
+      "charset-normalizer==3.5.3",
+      "click==8.5.1",
+      "cloudpickle==3.1.3",
+      "colorama==0.4.6",
+      "ctranslate2==4.9.4",
+      "edge-tts==7.4.2",
+      "faster-whisper==1.2.1",
+      "filelock==4.7.0",
+      "flatbuffers==26.12.11",
+      "frozenlist==1.8.0",
+      "fsspec==2026.9.0",
+      "h11==0.16.0",
+      "hf-xet==1.8.2",
+      "httpcore2==2.18.1",
+      "httpx2==2.18.1",
+      "huggingface_hub==2.8.0",
+      "HyperPyYAML==1.2.3",
+      "idna==3.22",
+      "iniconfig==2.3.1",
+      "Jinja2==3.1.6",
+      "joblib==1.6.0",
+      "MarkupSafe==3.0.4",
+      "mpmath==1.3.0",
+      "multidict==7.3.0",
+      "networkx==3.7",
+      "numpy==2.5.5",
+      "onnxruntime==1.32.0",
+      "packaging==26.4",
+      "pip==26.3.1",
+      "pluggy==1.7.0",
+      "propcache==0.5.4",
+      "protobuf==7.37.1",
+      "pycparser==3.12",
+      "Pygments==2.21.0",
+      "pytest==9.2.0",
+      "PyYAML==6.0.5",
+      "requests==2.34.2",
+      "ruamel.yaml.clib==0.2.15",
+      "ruamel.yaml==0.18.17",
+      "scipy==1.18.1",
+      "sentencepiece==0.2.3",
+      "setuptools==84.2.1",
+      "soundfile==0.14.0",
+      "speechbrain==1.1.2",
+      "sympy==1.14.0",
+      "tabulate==0.10.0",
+      "tokenizers==0.23.3",
+      "torch==2.16.0",
+      "torchaudio==2.11.1",
+      "tqdm==4.70.2",
+      "truststore==0.10.5",
+      "typing_extensions==4.16.0",
+      "urllib3==2.8.1",
+      "yarl==1.25.1"
+    ],
+    "torch": {
+      "installed": true,
+      "version": "2.16.0+cpu",
+      "cuda_available": false,
+      "cuda_version": null,
+      "cudnn": null,
+      "gpu_names": [],
+      "gpu_total_memory_mb": []
+    },
+    "os": {
+      "system": "Windows",
+      "release": "11",
+      "version": "10.0.26300"
+    },
+    "cpu": {
+      "processor": "Intel64 Family 6 Model 151 Stepping 5, GenuineIntel",
+      "machine": "AMD64",
+      "count": 12,
+      "total_memory_mb": 32602
+    },
+    "ffmpeg": "ffmpeg version 9.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+    "packages": {
+      "faster_whisper": "1.2.1",
+      "speechbrain": "1.1.2",
+      "edge_tts": "7.4.2"
+    }
+  },
+  "models": {
+    "tts": {
+      "id": "edge-tts",
+      "revision": "edge-tts-7.4.2",
+      "weights_sha256": "dba107d657e08ed583f11578cdf8f86b3b4bbe0a42677a1c8be4b93e07a1dd41",
+      "backend": "edge_tts",
+      "voices": [
+        "ko-KR-HyunsuMultilingualNeural",
+        "ko-KR-InJoonNeural"
+      ],
+      "fallback_events": [],
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "note": "외부 합성 TTS(공개·합성 자료에만 사용)",
+      "tts_cache_sha256": "dba107d657e08ed583f11578cdf8f86b3b4bbe0a42677a1c8be4b93e07a1dd41",
+      "cache_file_count": 330
+    },
+    "asr_pipeline": {
+      "id": "faster-whisper:small",
+      "revision": "hf-main",
+      "weights_sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+      "backend": "faster_whisper",
+      "params": {
+        "device": "cpu",
+        "compute_type": "int8",
+        "beam_size": 5,
+        "vad_filter": true,
+        "language": "ko"
+      },
+      "weights_bytes": 483546902,
+      "snapshot_revision": "536b0662742c02347bc0e980a01041f333bce120"
+    },
+    "asr_eval": {
+      "id": "faster-whisper:large-v3-turbo",
+      "revision": "hf-main",
+      "weights_sha256": null,
+      "backend": "faster_whisper",
+      "params": {
+        "device": "cpu",
+        "compute_type": "int8",
+        "beam_size": 5,
+        "vad_filter": false,
+        "language": "ko"
+      },
+      "note": "로컬 faster-whisper model.bin을 찾지 못함"
+    },
+    "detector": {
+      "id": "rule_lexicon_v1",
+      "revision": "1",
+      "weights_sha256": null,
+      "backend": "rule_lexicon",
+      "note": "학습 가중치 없는 결정적 규칙/DSP"
+    },
+    "anonymizer": {
+      "id": "mcadams-lpc-warp-v1",
+      "revision": "1",
+      "weights_sha256": null,
+      "backend": "mcadams",
+      "params": {
+        "alpha": 0.9,
+        "lpc_order": 16,
+        "frame_len": 512,
+        "hop_len": 128,
+        "per_utterance_jitter": 0.08,
+        "alpha_min": 0.55,
+        "alpha_max": 0.97
+      },
+      "note": "학습 가중치 없는 결정적 규칙/DSP"
+    },
+    "embedder": {
+      "id": "speechbrain/spkrec-ecapa-voxceleb",
+      "revision": "hf-main",
+      "weights_sha256": null,
+      "backend": "speechbrain_ecapa",
+      "params": {
+        "device": "cpu",
+        "savedir": "C:\\work\\open_voice_deid\\cache\\ecapa"
+      },
+      "note": "ECAPA 가중치 파일을 찾지 못함"
+    }
+  },
+  "seed": 20261218,
+  "failures": [
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "A",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "A",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "B",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "B",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "C",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "C",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "D1",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "D1",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "D2",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "D2",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "S",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "S",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "D1_LN",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "D1_LN",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "S_LN",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "train",
+      "dialogue_id": "train_claim_v1_p0_000",
+      "condition": "S_LN",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "A",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "A",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "B",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "B",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "C",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "C",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "D1",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "D1",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "D2",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "D2",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "S",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "S",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "D1_LN",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "D1_LN",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "S_LN",
+      "attempt": 0,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    },
+    {
+      "split": "test",
+      "dialogue_id": "test_claim_v2_p0_000",
+      "condition": "S_LN",
+      "attempt": 1,
+      "error": "OSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'",
+      "traceback": "ork\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\inference\\interfaces.py\", line 183, in pretrained_from_hparams\n    hparams_local_path = fetch(\n        filename=hparams_file,\n    ...<4 lines>...\n        fetch_config=fetch_config,\n    )\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 428, in fetch\n    download_file_hf(hf_kwargs, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\distributed.py\", line 318, in main_proc_wrapped_func\n    result = function(*args, **kwargs)\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 277, in download_file_hf\n    link_with_strategy(fetched_file, destination, local_strategy)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\work\\open_voice_deid\\.venv\\Lib\\site-packages\\speechbrain\\utils\\fetching.py\", line 164, in link_with_strategy\n    dst.symlink_to(src)\n    ~~~~~~~~~~~~~~^^^^^\n  File \"C:\\Python313\\Lib\\pathlib\\_local.py\", line 789, in symlink_to\n    os.symlink(target, self, target_is_directory)\n    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 1314] 클라이언트가 필요한 권한을 가지고 있지 않습니다: 'C:\\\\Users\\\\user\\\\.cache\\\\huggingface\\\\hub\\\\models--speechbrain--spkrec-ecapa-voxceleb\\\\snapshots\\\\0f99f2d0ebe89ac095bcc5903c4dd8f72b367286\\\\hyperparams.yaml' -> 'C:\\\\work\\\\open_voice_deid\\\\cache\\\\ecapa\\\\hyperparams.yaml'\n"
+    }
+  ],
+  "notes": [
+    "CPU 전용 PyTorch로 원본 large-v3 파일럿이 실행 시간 초과하여 별도 CPU 설정 사용",
+    "asr.eval은 large-v3-turbo/int8/cpu이며 medium은 사용하지 않음",
+    "speaker embedding은 SpeechBrain ECAPA/cpu를 그대로 유지",
+    "elapsed_s=1384.79"
+  ],
+  "artifacts": {
+    "raw.jsonl": {
+      "sha256": "b6a1b3763ebf7270cfe53daa5b7964d2db6f954d6b34763dff61a4d0a0b92faa",
+      "bytes": 446213
+    },
+    "metrics.csv": {
+      "sha256": "38ae5c87407fc7c74ead1cd656b29c92049ff9d317fba07ed2bef6bed91e3df4",
+      "bytes": 1282
+    },
+    "comparisons.csv": {
+      "sha256": "01bad9101ce89d5b4ba5009de12c4c278f95ae9cb80db2842770c3c3a211f5a2",
+      "bytes": 315
+    },
+    "config_resolved.json": {
+      "sha256": "cc83f7f2cb3d947c9cbe8ff91696fb8dc11c5457bdd45dd5f63769e271d6ad98",
+      "bytes": 1740
+    },
+    "report.md": {
+      "sha256": "3ea9f1f591b3f335cd83fc6787a438a6ac82c27e4b2661d5618d363670d6750e",
+      "bytes": 18215
+    },
+    "embeddings.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    }
+  },
+  "fictional_notice": "모든 대본·음성·개인정보 값은 100% 허구(합성)이며 실제 상담 음성·실제 개인정보를 포함하지 않는다."
+}

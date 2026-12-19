@@ -521,11 +521,20 @@ class EcapaEmbedder:
             try:
                 import torch
                 from speechbrain.inference.speaker import EncoderClassifier
+                from speechbrain.utils.fetching import LocalStrategy
             except Exception as e:  # pragma: no cover
                 raise RuntimeError(
                     "speechbrain/torch 가 필요합니다. `pip install torch speechbrain` 후 다시 실행하세요."
                 ) from e
-            self._clf = EncoderClassifier.from_hparams(source=self.source, savedir=self.savedir, run_opts={"device": self.device})
+            # Windows에서 Hugging Face 캐시의 symlink를 savedir로 연결하려면
+            # SeCreateSymbolicLinkPrivilege가 필요하다. COPY는 링크 없이 파일을
+            # 복사하므로 일반 사용자 권한의 CPU 파일럿에서도 동작한다.
+            self._clf = EncoderClassifier.from_hparams(
+                source=self.source,
+                savedir=self.savedir,
+                run_opts={"device": self.device},
+                local_strategy=LocalStrategy.COPY,
+            )
         return self._clf
 
     def embed(self, audio: np.ndarray, sr: int = 16000) -> np.ndarray:  # pragma: no cover

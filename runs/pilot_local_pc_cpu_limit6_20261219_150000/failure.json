@@ -1,0 +1,15 @@
+﻿{
+    "schema_version":  "1.0",
+    "ended_utc":  "2026-12-19T09:53:40.3944147Z",
+    "preservation":  "부분 run 디렉터리를 보존하고 더 긴 실행 제한의 새 run으로 재시도함",
+    "config":  "configs/pilot_local_pc_cpu.yaml",
+    "started_utc":  null,
+    "unknown_reasons":  {
+                            "started_utc":  "실행기가 시작 UTC를 별도 기록하지 않음"
+                        },
+    "reason":  "OpenCode shell 실행의 120초 timeout으로 프로세스가 종료됨. large-v3-turbo 가중치 로드 경고 이후 결과 파일을 저장하기 전 종료되어 성능 결과로 사용하지 않음",
+    "run_id":  "pilot_local_pc_cpu_limit6_20261219_150000",
+    "status":  "ABORTED",
+    "process_exit_code":  143,
+    "parent_run_id":  "pilot_limit6_20261219_141500"
+}

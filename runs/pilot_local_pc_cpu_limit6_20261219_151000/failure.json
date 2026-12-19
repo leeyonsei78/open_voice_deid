@@ -1,0 +1,18 @@
+﻿{
+    "unknown_reasons":  {
+                            "started_utc":  "실행기가 시작 UTC를 별도 기록하지 않음",
+                            "metrics":  "metrics.csv와 manifest.json이 없어 verify/recompute 및 주요 지표를 산출할 수 없음",
+                            "completed_counts":  "raw.jsonl이 생성되지 않아 train/test 완료·실패 건수를 판정할 수 없음"
+                        },
+    "schema_version":  "1.0",
+    "ended_utc":  "2026-12-19T10:54:25.6672477Z",
+    "preservation":  "빈 부분 run 디렉터리와 실패 원시 기록을 보존함",
+    "config":  "configs/pilot_local_pc_cpu.yaml",
+    "started_utc":  null,
+    "timeout_seconds":  3600,
+    "reason":  "CPU 전용 파일럿이 3600초 실행 제한에 도달하여 종료됨. 모델 초기화 경고 이후 metrics/raw/manifest를 저장하기 전에 종료되어 지표를 산출할 수 없음",
+    "run_id":  "pilot_local_pc_cpu_limit6_20261219_151000",
+    "status":  "ABORTED",
+    "process_exit_code":  143,
+    "parent_run_id":  "pilot_local_pc_cpu_limit6_20261219_150000"
+}

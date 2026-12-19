@@ -27,8 +27,13 @@ def test_enrich_faster_whisper_weight_hash_and_cache_hit(tmp_path, monkeypatch):
 
 
 def test_enrich_missing_weight_is_null(tmp_path):
-    models = {"asr_pipeline": {"id": "faster-whisper:small", "backend": "faster_whisper"}}
-    out = manifest.enrich_model_infos(models, tmp_path, {"asr": {"pipeline": {"model": "small"}}})
+    # The real small model may exist in the developer's global HF cache after a
+    # pilot. Use a deliberately absent model name so this test is environment
+    # independent.
+    models = {"asr_pipeline": {"id": "faster-whisper:not-installed-test", "backend": "faster_whisper"}}
+    out = manifest.enrich_model_infos(
+        models, tmp_path, {"asr": {"pipeline": {"model": "not-installed-test"}}
+    })
     assert out["asr_pipeline"]["weights_sha256"] is None
 
 

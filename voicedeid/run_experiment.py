@@ -368,6 +368,11 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
             "detector": detector, "anonymizer": anonymizer, "embedder": embedder,
         }),
         seed=seed,
+        actual_data={
+            "n_train": n_train,
+            "n_test": n_test,
+            "limit": limit_dialogues,
+        },
     )
     if source_meta:
         manifest.fictional_notice = (

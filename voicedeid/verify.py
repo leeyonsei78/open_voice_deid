@@ -65,6 +65,30 @@ def _parse_number(value: str) -> bool:
         return False
 
 
+def _expected_dialogue_counts(manifest: dict) -> tuple[int, int]:
+    """실행 manifest의 실제 대화 수를 반환한다.
+
+    새 run은 ``actual_data``에 limit 적용 후의 n_train/n_test를 저장한다.
+    이전 manifest에는 이 필드가 없으므로 기존 설정값으로 하위 호환한다.
+    """
+    data = (manifest.get("config") or {}).get("data") or {}
+    configured_train = int(data.get("n_train", 0))
+    configured_test = int(data.get("n_test", 0))
+    actual = manifest.get("actual_data")
+    if not isinstance(actual, dict):
+        return configured_train, configured_test
+    limit = actual.get("limit")
+    if actual.get("n_train") is None:
+        n_train = min(configured_train, int(limit)) if limit is not None else configured_train
+    else:
+        n_train = int(actual["n_train"])
+    if actual.get("n_test") is None:
+        n_test = min(configured_test, int(limit)) if limit is not None else configured_test
+    else:
+        n_test = int(actual["n_test"])
+    return n_train, n_test
+
+
 def _read_csv(path: Path) -> list[dict[str, str]]:
     with path.open("r", encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
@@ -76,8 +100,8 @@ def _validate_raw(run_dir: Path, manifest: dict, errors: list[str]) -> tuple[lis
     by_key: dict[str, dict] = {}
     cfg = manifest.get("config") or {}
     conds = set(cfg.get("conditions") or [])
-    nmax = (int((cfg.get("data") or {}).get("n_train", 0)) +
-            int((cfg.get("data") or {}).get("n_test", 0))) * max(1, len(conds))
+    n_train, n_test = _expected_dialogue_counts(manifest)
+    nmax = (n_train + n_test) * max(1, len(conds))
     try:
         lines = raw_path.read_text(encoding="utf-8").splitlines()
     except Exception as e:
@@ -108,8 +132,7 @@ def _validate_raw(run_dir: Path, manifest: dict, errors: list[str]) -> tuple[lis
                    f"raw.jsonl {i}행 잘못된 leak_type: {leak.get('leak_type')!r}")
             _check(leak.get("cause") in _CAUSES, errors,
                    f"raw.jsonl {i}행 잘못된 leak cause: {leak.get('cause')!r}")
-    expected = (int((cfg.get("data") or {}).get("n_train", 0)) +
-                int((cfg.get("data") or {}).get("n_test", 0))) * len(conds)
+    expected = (n_train + n_test) * len(conds)
     if expected:
         _check(len(records) == expected, errors, f"raw.jsonl 행 수 불일치: {len(records)} != {expected}")
     return records, by_key

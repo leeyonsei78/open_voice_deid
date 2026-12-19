@@ -234,6 +234,7 @@ class RunManifest:
     seed: int = 0
     failures: list[dict] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    actual_data: dict[str, Any] = field(default_factory=dict)
     artifacts: dict[str, dict[str, Any]] = field(default_factory=dict)
     fictional_notice: str = "모든 대본·음성·개인정보 값은 100% 허구(합성)이며 실제 상담 음성·실제 개인정보를 포함하지 않는다."
 
@@ -251,6 +252,7 @@ class RunManifest:
             "seed": self.seed,
             "failures": self.failures,
             "notes": self.notes,
+            "actual_data": self.actual_data,
             "artifacts": self.artifacts,
             "fictional_notice": self.fictional_notice,
         }

@@ -1,0 +1,349 @@
+{
+  "run_id": "pilot_cpu_limit1_v2",
+  "created_at": "2026-12-19T21:56:51+09:00",
+  "config_path": "C:\\work\\open_voice_deid\\configs\\pilot_local_pc_cpu.yaml",
+  "config": {
+    "run_name": "pilot_local_pc_cpu",
+    "project": "voice-deid-pilot",
+    "seed": 20261218,
+    "runs_dir": "runs",
+    "data": {
+      "n_train": 30,
+      "n_test": 24
+    },
+    "audio": {
+      "sample_rate": 16000,
+      "turn_gap_s": 0.35
+    },
+    "tts": {
+      "backend": "edge_tts",
+      "cache_dir": "cache/tts",
+      "rate": "+0%",
+      "pitch": "+0Hz"
+    },
+    "asr": {
+      "pipeline": {
+        "backend": "faster_whisper",
+        "name": "pipeline",
+        "model": "small",
+        "device": "cpu",
+        "compute_type": "int8",
+        "beam_size": 5,
+        "vad_filter": true,
+        "language": "ko",
+        "revision": "hf-main"
+      },
+      "eval": {
+        "backend": "faster_whisper",
+        "name": "eval",
+        "model": "large-v3-turbo",
+        "device": "cpu",
+        "compute_type": "int8",
+        "beam_size": 5,
+        "vad_filter": false,
+        "language": "ko",
+        "revision": "hf-main"
+      }
+    },
+    "detection": {
+      "base_margin_s": 0.12,
+      "low_conf_threshold": 0.6,
+      "low_conf_extra_margin_s": 0.08,
+      "min_digits": 8,
+      "trigger_window_chars": 30,
+      "llm": {
+        "enabled": false,
+        "model": "qwen2.5:14b",
+        "host": "http://localhost:11434"
+      }
+    },
+    "redaction": {
+      "method": "silence",
+      "fade_ms": 5,
+      "merge_gap_s": 0.02,
+      "length_normalization": {
+        "enabled": true,
+        "duration_s": 1.5
+      }
+    },
+    "vc": {
+      "backend": "mcadams",
+      "alpha": 0.9,
+      "lpc_order": 16,
+      "frame_len": 512,
+      "hop_len": 128,
+      "per_utterance_jitter": 0.08,
+      "alpha_min": 0.55,
+      "alpha_max": 0.97,
+      "segment_by_turn": true
+    },
+    "conditions": [
+      "A",
+      "B",
+      "C",
+      "D1",
+      "D2",
+      "S",
+      "D1_LN",
+      "S_LN"
+    ],
+    "embedding": {
+      "backend": "ecapa",
+      "source": "speechbrain/spkrec-ecapa-voxceleb",
+      "savedir": "cache/ecapa",
+      "device": "cpu"
+    },
+    "scoring": {
+      "bootstrap_n": 1000,
+      "eer_bootstrap_n": 400,
+      "ci": 0.95,
+      "s1_attack_modes": [
+        "ignorant",
+        "lazy_informed",
+        "semi_informed"
+      ],
+      "s1_max_diff_pairs": 3000,
+      "semi_max_dim": 32
+    },
+    "max_retries": 1,
+    "notes": [
+      "CPU 전용 PyTorch로 원본 large-v3 파일럿이 실행 시간 초과하여 별도 CPU 설정 사용",
+      "asr.eval은 large-v3-turbo/int8/cpu이며 medium은 사용하지 않음",
+      "speaker embedding은 SpeechBrain ECAPA/cpu를 그대로 유지"
+    ]
+  },
+  "protocol_hash": "cc83f7f2cb3d947c9cbe8ff91696fb8dc11c5457bdd45dd5f63769e271d6ad98",
+  "code_hash": "64b4a7b83b253913646951b85c22722092032222340b3415c60959fcfd2a4d17",
+  "git": {
+    "commit": "bbaf95d2c5dc7e29da5bbf2038d25678e3638b7c",
+    "branch": "feat/pilot-local-pc",
+    "dirty": true,
+    "has_remote": true
+  },
+  "environment": {
+    "python": "3.13.3",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 151 Stepping 5, GenuineIntel",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "voicedeid": "0.1.0",
+    "pip_freeze": [
+      "aiohappyeyeballs==2.7.1",
+      "aiohttp==3.14.5",
+      "aiosignal==1.4.0",
+      "anyio==4.16.0",
+      "attrs==26.1.0",
+      "av==19.1.0",
+      "certifi==2026.11.20",
+      "cffi==2.1.1",
+      "charset-normalizer==3.5.3",
+      "click==8.5.1",
+      "cloudpickle==3.1.3",
+      "colorama==0.4.6",
+      "ctranslate2==4.9.4",
+      "edge-tts==7.4.2",
+      "faster-whisper==1.2.1",
+      "filelock==4.7.0",
+      "flatbuffers==26.12.11",
+      "frozenlist==1.8.0",
+      "fsspec==2026.9.0",
+      "h11==0.16.0",
+      "hf-xet==1.8.2",
+      "httpcore2==2.18.1",
+      "httpx2==2.18.1",
+      "huggingface_hub==2.8.0",
+      "HyperPyYAML==1.2.3",
+      "idna==3.22",
+      "iniconfig==2.3.1",
+      "Jinja2==3.1.6",
+      "joblib==1.6.0",
+      "MarkupSafe==3.0.4",
+      "mpmath==1.3.0",
+      "multidict==7.3.0",
+      "networkx==3.7",
+      "numpy==2.5.5",
+      "onnxruntime==1.32.0",
+      "packaging==26.4",
+      "pip==26.3.1",
+      "pluggy==1.7.0",
+      "propcache==0.5.4",
+      "protobuf==7.37.1",
+      "pycparser==3.12",
+      "Pygments==2.21.0",
+      "pytest==9.2.0",
+      "PyYAML==6.0.5",
+      "requests==2.34.2",
+      "ruamel.yaml.clib==0.2.15",
+      "ruamel.yaml==0.18.17",
+      "scipy==1.18.1",
+      "sentencepiece==0.2.3",
+      "setuptools==84.2.1",
+      "soundfile==0.14.0",
+      "speechbrain==1.1.2",
+      "sympy==1.14.0",
+      "tabulate==0.10.0",
+      "tokenizers==0.23.3",
+      "torch==2.16.0",
+      "torchaudio==2.11.1",
+      "tqdm==4.70.2",
+      "truststore==0.10.5",
+      "typing_extensions==4.16.0",
+      "urllib3==2.8.1",
+      "yarl==1.25.1"
+    ],
+    "torch": {
+      "installed": true,
+      "version": "2.16.0+cpu",
+      "cuda_available": false,
+      "cuda_version": null,
+      "cudnn": null,
+      "gpu_names": [],
+      "gpu_total_memory_mb": []
+    },
+    "os": {
+      "system": "Windows",
+      "release": "11",
+      "version": "10.0.26300"
+    },
+    "cpu": {
+      "processor": "Intel64 Family 6 Model 151 Stepping 5, GenuineIntel",
+      "machine": "AMD64",
+      "count": 12,
+      "total_memory_mb": 32602
+    },
+    "ffmpeg": "ffmpeg version 9.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+    "packages": {
+      "faster_whisper": "1.2.1",
+      "speechbrain": "1.1.2",
+      "edge_tts": "7.4.2"
+    }
+  },
+  "models": {
+    "tts": {
+      "id": "edge-tts",
+      "revision": "edge-tts-7.4.2",
+      "weights_sha256": "dba107d657e08ed583f11578cdf8f86b3b4bbe0a42677a1c8be4b93e07a1dd41",
+      "backend": "edge_tts",
+      "voices": [
+        "ko-KR-HyunsuMultilingualNeural",
+        "ko-KR-InJoonNeural"
+      ],
+      "fallback_events": [],
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "note": "외부 합성 TTS(공개·합성 자료에만 사용)",
+      "tts_cache_sha256": "dba107d657e08ed583f11578cdf8f86b3b4bbe0a42677a1c8be4b93e07a1dd41",
+      "cache_file_count": 330
+    },
+    "asr_pipeline": {
+      "id": "faster-whisper:small",
+      "revision": "hf-main",
+      "weights_sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+      "backend": "faster_whisper",
+      "params": {
+        "device": "cpu",
+        "compute_type": "int8",
+        "beam_size": 5,
+        "vad_filter": true,
+        "language": "ko"
+      },
+      "weights_bytes": 483546902,
+      "snapshot_revision": "536b0662742c02347bc0e980a01041f333bce120"
+    },
+    "asr_eval": {
+      "id": "faster-whisper:large-v3-turbo",
+      "revision": "hf-main",
+      "weights_sha256": null,
+      "backend": "faster_whisper",
+      "params": {
+        "device": "cpu",
+        "compute_type": "int8",
+        "beam_size": 5,
+        "vad_filter": false,
+        "language": "ko"
+      },
+      "note": "로컬 faster-whisper model.bin을 찾지 못함"
+    },
+    "detector": {
+      "id": "rule_lexicon_v1",
+      "revision": "1",
+      "weights_sha256": null,
+      "backend": "rule_lexicon",
+      "note": "학습 가중치 없는 결정적 규칙/DSP"
+    },
+    "anonymizer": {
+      "id": "mcadams-lpc-warp-v1",
+      "revision": "1",
+      "weights_sha256": null,
+      "backend": "mcadams",
+      "params": {
+        "alpha": 0.9,
+        "lpc_order": 16,
+        "frame_len": 512,
+        "hop_len": 128,
+        "per_utterance_jitter": 0.08,
+        "alpha_min": 0.55,
+        "alpha_max": 0.97
+      },
+      "note": "학습 가중치 없는 결정적 규칙/DSP"
+    },
+    "embedder": {
+      "id": "speechbrain/spkrec-ecapa-voxceleb",
+      "revision": "hf-main",
+      "weights_sha256": "fd9e3634fe68bd0a427c95e354c0c677374f62b3f434e45b78599950d860d535",
+      "backend": "speechbrain_ecapa",
+      "params": {
+        "device": "cpu",
+        "savedir": "C:\\work\\open_voice_deid\\cache\\ecapa"
+      },
+      "weights_bytes": 5534328,
+      "weight_files": [
+        "classifier.ckpt",
+        "embedding_model.ckpt",
+        "label_encoder.ckpt",
+        "mean_var_norm_emb.ckpt"
+      ]
+    }
+  },
+  "seed": 20261218,
+  "failures": [],
+  "notes": [
+    "CPU 전용 PyTorch로 원본 large-v3 파일럿이 실행 시간 초과하여 별도 CPU 설정 사용",
+    "asr.eval은 large-v3-turbo/int8/cpu이며 medium은 사용하지 않음",
+    "speaker embedding은 SpeechBrain ECAPA/cpu를 그대로 유지",
+    "elapsed_s=826.15"
+  ],
+  "artifacts": {
+    "raw.jsonl": {
+      "sha256": "c979ee753c3371a3d88768543ec75c9a03a0ff8043bf151e6f8e0ab2aa442c49",
+      "bytes": 215396
+    },
+    "metrics.csv": {
+      "sha256": "0b4fc6be5f24b02bcff1c29b7b893ddf83adba07cac651cfb5257ed29d63ddf4",
+      "bytes": 1866
+    },
+    "comparisons.csv": {
+      "sha256": "a8aa50929db24ea6193dc586d1b69868e11c4a1283f93dee306c7fa1e76ad1e2",
+      "bytes": 571
+    },
+    "config_resolved.json": {
+      "sha256": "cc83f7f2cb3d947c9cbe8ff91696fb8dc11c5457bdd45dd5f63769e271d6ad98",
+      "bytes": 1740
+    },
+    "report.md": {
+      "sha256": "048c99649763f787dcd6be7f084f46b2affb826f84e914ed9b7c5a648118e2d0",
+      "bytes": 7321
+    },
+    "embeddings.jsonl": {
+      "sha256": "27ccf50a4c63a047ec926bbf7084211b4dabbce3ac567c384dd19af8493c6722",
+      "bytes": 896781
+    }
+  },
+  "fictional_notice": "모든 대본·음성·개인정보 값은 100% 허구(합성)이며 실제 상담 음성·실제 개인정보를 포함하지 않는다.",
+  "actual_data": {
+    "n_train": 1,
+    "n_test": 1,
+    "limit": 1
+  }
+}

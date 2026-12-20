@@ -27,6 +27,51 @@ def test_ollama_http_injection_maps_exact_substring():
     assert result[0]["category"] == Category.PERSONAL_INFO
 
 
+def test_ollama_model_info_records_show_and_tags_metadata():
+    def post(url, body, timeout):
+        assert url.endswith("/api/show")
+        assert json.loads(body)["name"] == "gemma4:26b"
+        return json.dumps({
+            "details": {
+                "parameter_size": "26.0B",
+                "quantization_level": "Q4_K_M",
+            },
+        }).encode("utf-8")
+
+    def get(url, timeout):
+        assert url.endswith("/api/tags")
+        return json.dumps({"models": [{
+            "name": "gemma4:26b",
+            "digest": "sha256:test-digest",
+            "details": {
+                "parameter_size": "26.0B",
+                "quantization_level": "Q4_K_M",
+            },
+        }]}).encode("utf-8")
+
+    info = OllamaDetector(
+        model="gemma4:26b", http_post=post, http_get=get,
+    ).model_info()
+    assert info["digest"] == "sha256:test-digest"
+    assert info["parameter_size"] == "26.0B"
+    assert info["quantization_level"] == "Q4_K_M"
+    assert info["metadata_error"] is None
+
+
+def test_ollama_model_info_failure_is_nonfatal_and_explained():
+    def post(url, body, timeout):
+        raise OSError("connection refused")
+
+    def get(url, timeout):
+        raise OSError("connection refused")
+
+    info = OllamaDetector(http_post=post, http_get=get).model_info()
+    assert info["digest"] is None
+    assert info["parameter_size"] is None
+    assert info["quantization_level"] is None
+    assert "connection refused" in info["metadata_error"]
+
+
 def test_ollama_request_options_and_call_telemetry():
     captured = {}
 

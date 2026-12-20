@@ -67,13 +67,58 @@ def git_info(root: str | Path) -> dict:
             return None
 
     commit = _run(["rev-parse", "HEAD"])
-    status = _run(["status", "--porcelain"])
     branch = _run(["rev-parse", "--abbrev-ref", "HEAD"])
     remote = _run(["remote", "-v"])
+
+    def _tracked_dirty() -> bool | None:
+        try:
+            worktree = subprocess.run(
+                ["git", "-C", root, "diff", "--quiet"],
+                capture_output=True,
+                timeout=10,
+            )
+            index = subprocess.run(
+                ["git", "-C", root, "diff", "--cached", "--quiet"],
+                capture_output=True,
+                timeout=10,
+            )
+            if worktree.returncode not in (0, 1) or index.returncode not in (0, 1):
+                return None
+            return worktree.returncode == 1 or index.returncode == 1
+        except Exception:
+            return None
+
+    def _count_other_files(*args: str) -> int | None:
+        try:
+            proc = subprocess.run(
+                ["git", "-C", root, *args, "-z"],
+                capture_output=True,
+                timeout=10,
+            )
+            if proc.returncode != 0:
+                return None
+            return len([item for item in proc.stdout.split(b"\0") if item])
+        except Exception:
+            return None
+
+    tracked_dirty = _tracked_dirty()
+    untracked_files = _count_other_files("ls-files", "--others", "--exclude-standard")
+    ignored_files = _count_other_files(
+        "ls-files", "--others", "--ignored", "--exclude-standard",
+    )
     return {
         "commit": commit or "unknown",
         "branch": branch or "unknown",
-        "dirty": bool(status) if status is not None else None,
+        # Ignore untracked/ignored run artifacts for the reproducibility dirty flag.
+        "dirty": tracked_dirty,
+        "tracked_dirty": tracked_dirty,
+        "untracked_files": untracked_files,
+        "ignored_files": ignored_files,
+        "untracked_files_total": (
+            (untracked_files or 0) + (ignored_files or 0)
+            if untracked_files is not None and ignored_files is not None
+            else None
+        ),
         "has_remote": bool(remote),
     }
 

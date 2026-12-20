@@ -1,0 +1,88 @@
+# Zeroth-Korean 강화 S1 설정.
+# 실제 115명 중 4발화 이상인 114명을 사용해 train/test 화자를 분리하고
+# test 화자 수를 50명 이상으로 둔다.
+
+run_name: zeroth_s2_cpu
+project: voice-deid-pilot
+seed: 20261218
+runs_dir: runs
+
+data:
+  source: zeroth_korean
+  zeroth_dir: data/zeroth
+  n_speakers: 114
+  n_enroll_utts: 2
+  n_test_utts: 2
+  n_gold: 0
+
+audio:
+  sample_rate: 16000
+  turn_gap_s: 0.0
+
+tts:
+  backend: none
+
+asr:
+  pipeline:
+    backend: faster_whisper
+    name: pipeline
+    model: small
+    device: cpu
+    compute_type: int8
+    beam_size: 5
+    vad_filter: true
+    language: ko
+    revision: hf-main
+  eval:
+    backend: faster_whisper
+    name: eval
+    model: large-v3-turbo
+    device: cpu
+    compute_type: int8
+    beam_size: 5
+    vad_filter: false
+    language: ko
+    revision: hf-main
+
+detection:
+  base_margin_s: 0.12
+  low_conf_threshold: 0.60
+  low_conf_extra_margin_s: 0.08
+  min_digits: 8
+  llm:
+    enabled: false
+
+redaction:
+  method: silence
+  length_normalization:
+    enabled: false
+    duration_s: 1.5
+
+vc:
+  backend: mcadams
+  alpha: 0.90
+  lpc_order: 16
+  frame_len: 512
+  hop_len: 128
+  per_utterance_jitter: 0.08
+  alpha_min: 0.55
+  alpha_max: 0.97
+  segment_by_turn: true
+
+conditions: [A, B]
+
+embedding:
+  backend: ecapa
+  source: speechbrain/spkrec-ecapa-voxceleb
+  savedir: cache/ecapa
+  device: cpu
+
+scoring:
+  bootstrap_n: 1000
+  eer_bootstrap_n: 400
+  ci: 0.95
+  s1_attack_modes: [ignorant, lazy_informed, semi_informed, semi_informed_plda, semi_informed_adapted]
+  s1_max_diff_pairs: 3000
+  semi_max_dim: 32
+
+max_retries: 1

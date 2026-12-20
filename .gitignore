@@ -20,6 +20,8 @@ data/
 
 # 실행 산출물 중 중간 점검용
 runs/_dev*/ 
+runs/
+*.log
 
 # OS
 .DS_Store

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import datetime as _dt
 import json
@@ -363,8 +364,11 @@ def _limit_zeroth_by_speaker(dialogues: list[Dialogue], limit_speakers: int) -> 
 # ---------------------------------------------------------------------------
 def run_experiment(config_path: str | Path, out_override: str | None = None, run_id: str | None = None,
                    limit_dialogues: int | None = None, verbose: bool = True,
-                   resume: bool = False) -> Path:
+                   resume: bool = False, vc_alpha: float | None = None) -> Path:
     cfg, root, cfg_path = load_config(config_path)
+    if vc_alpha is not None:
+        cfg = copy.deepcopy(cfg)
+        cfg.setdefault("vc", {})["alpha"] = float(vc_alpha)
     seed = int(cfg.get("seed", 0))
     runs_dir = _resolve(out_override or cfg.get("runs_dir", "runs"), root, "runs")
     stamp = _dt.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -404,6 +408,7 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
             n_test_utts=int(data_cfg.get("n_test_utts", 2)),
             seed=seed,
         )
+        n_train, n_test = len(dialogues_train), len(dialogues_test)
         if limit_dialogues:
             # Zeroth의 각 Dialogue는 한 화자의 단일 발화다. 단순히 앞의
             # N개 발화만 자르면 한 화자만 남아 S1 negative pair가 사라진다.
@@ -1128,9 +1133,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--resume", action="store_true", help="기존 run의 성공 조건을 건너뛰고 이어서 실행")
+    ap.add_argument("--vc-alpha", type=float, default=None, help="McAdams alpha 설정 override")
     args = ap.parse_args(argv)
     out = run_experiment(args.config, out_override=args.out, run_id=args.run_id,
-                         limit_dialogues=args.limit, verbose=not args.quiet, resume=args.resume)
+                         limit_dialogues=args.limit, verbose=not args.quiet, resume=args.resume,
+                         vc_alpha=args.vc_alpha)
     print(f"완료: {out}")
     return 0
 

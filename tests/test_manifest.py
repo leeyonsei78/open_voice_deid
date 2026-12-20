@@ -1,4 +1,5 @@
 import json
+import subprocess
 
 from voicedeid.manifest import (
     RunManifest,
@@ -32,6 +33,31 @@ def test_code_hash_and_environment():
 def test_git_info_keys():
     info = git_info(".")
     assert set(info) >= {"commit", "branch", "dirty", "has_remote"}
+    assert "untracked_files" in info and "ignored_files" in info
+
+
+def test_git_info_dirty_only_tracks_tracked_files(tmp_path):
+    root = tmp_path
+    (root / ".gitignore").write_text("runs/\n", encoding="utf-8")
+    tracked = root / "tracked.txt"
+    tracked.write_text("base\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(root), "init"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.invalid"], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.name", "test"], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(root), "commit", "-m", "base"], check=True, capture_output=True)
+
+    (root / "runs").mkdir()
+    (root / "runs" / "artifact.json").write_text("ignored\n", encoding="utf-8")
+    clean = git_info(root)
+    assert clean["dirty"] is False
+    assert clean["tracked_dirty"] is False
+    assert (clean["ignored_files"] or 0) >= 1
+
+    tracked.write_text("changed\n", encoding="utf-8")
+    dirty = git_info(root)
+    assert dirty["dirty"] is True
+    assert dirty["tracked_dirty"] is True
 
 
 def test_collect_model_infos_and_sha(tmp_path):

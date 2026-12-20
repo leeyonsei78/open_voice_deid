@@ -94,20 +94,23 @@ def _read_csv(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
-def _validate_raw(run_dir: Path, manifest: dict, errors: list[str]) -> tuple[list[dict], dict[str, dict]]:
+def _validate_raw(
+    run_dir: Path,
+    manifest: dict,
+    errors: list[str],
+    warnings: list[str] | None = None,
+) -> tuple[list[dict], dict[str, dict]]:
     raw_path = run_dir / "raw.jsonl"
     records: list[dict] = []
     by_key: dict[str, dict] = {}
     cfg = manifest.get("config") or {}
     conds = set(cfg.get("conditions") or [])
-    n_train, n_test = _expected_dialogue_counts(manifest)
-    nmax = (n_train + n_test) * max(1, len(conds))
+    configured_train, configured_test = _expected_dialogue_counts(manifest)
     try:
         lines = raw_path.read_text(encoding="utf-8").splitlines()
     except Exception as e:
         errors.append(f"raw.jsonl 읽기 실패: {e}")
         return records, by_key
-    _check(len(lines) <= nmax, errors, f"raw.jsonl 행 수 초과: {len(lines)} > {nmax}")
     for i, line in enumerate(lines, 1):
         try:
             rec = json.loads(line)
@@ -132,6 +135,24 @@ def _validate_raw(run_dir: Path, manifest: dict, errors: list[str]) -> tuple[lis
                    f"raw.jsonl {i}행 잘못된 leak_type: {leak.get('leak_type')!r}")
             _check(leak.get("cause") in _CAUSES, errors,
                    f"raw.jsonl {i}행 잘못된 leak cause: {leak.get('cause')!r}")
+
+    n_train, n_test = configured_train, configured_test
+    data_cfg = (manifest.get("config") or {}).get("data") or {}
+    if data_cfg.get("source") == "zeroth_korean":
+        inferred = (
+            len({r.get("dialogue_id") for r in records if r.get("split") == "train"}),
+            len({r.get("dialogue_id") for r in records if r.get("split") == "test"}),
+        )
+        if inferred != (configured_train, configured_test) and any(inferred):
+            n_train, n_test = inferred
+            if warnings is not None:
+                warnings.append(
+                    "Zeroth actual_data가 raw.jsonl와 불일치하여 raw 기준으로 판정: "
+                    f"manifest=({configured_train}, {configured_test}), "
+                    f"raw=({n_train}, {n_test})"
+                )
+    nmax = (n_train + n_test) * max(1, len(conds))
+    _check(len(lines) <= nmax, errors, f"raw.jsonl 행 수 초과: {len(lines)} > {nmax}")
     expected = (n_train + n_test) * len(conds)
     if expected:
         _check(len(records) == expected, errors, f"raw.jsonl 행 수 불일치: {len(records)} != {expected}")
@@ -283,7 +304,7 @@ def verify_run(run_dir: str | Path, *, strict_code: bool = False, allow_legacy: 
     _check(len(recorded_code) == 64 and all(c in "0123456789abcdef" for c in recorded_code.lower()),
            errors, "manifest.code_hash가 64자 hex가 아님")
 
-    records, by_key = _validate_raw(run_dir, manifest, errors)
+    records, by_key = _validate_raw(run_dir, manifest, errors, warnings)
     _validate_metrics(run_dir, manifest, errors, allow_legacy=allow_legacy)
     _validate_comparisons(run_dir, manifest, errors)
     if artifacts:

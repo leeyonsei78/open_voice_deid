@@ -489,6 +489,7 @@ class OllamaDetector:
         num_predict: int | None = None,
         timeout_s: int = 60,
         http_post: Callable[[str, bytes, float], bytes] | None = None,
+        http_get: Callable[[str, float], bytes] | None = None,
     ) -> None:
         self.model = model
         self.host = host.rstrip("/")
@@ -497,10 +498,13 @@ class OllamaDetector:
         self.num_predict = int(num_predict) if num_predict is not None else None
         self.timeout_s = timeout_s
         self.http_post = http_post
+        self.http_get = http_get
         self._call_stats: list[dict] = []
+        self._model_metadata: dict | None = None
+        self._model_metadata_loaded = False
 
     def model_info(self) -> dict:
-        return {
+        info = {
             "id": f"ollama:{self.model}",
             "revision": "local",
             "weights_sha256": None,
@@ -510,6 +514,108 @@ class OllamaDetector:
             "num_predict": self.num_predict,
             "timeout_s": self.timeout_s,
         }
+        metadata = self._fetch_model_metadata()
+        info.update({
+            "digest": metadata.get("digest"),
+            "parameter_size": metadata.get("parameter_size"),
+            "quantization_level": metadata.get("quantization_level"),
+            "metadata_source": metadata.get("source"),
+            "metadata_error": metadata.get("error"),
+        })
+        return info
+
+    def _post_json(self, url: str, payload: dict, timeout_s: float) -> dict:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        if self.http_post is not None:
+            raw = self.http_post(url, body, timeout_s)
+        else:
+            request = urllib.request.Request(
+                url, data=body, headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request, timeout=timeout_s) as response:
+                raw = response.read()
+        decoded = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+        value = json.loads(decoded)
+        if not isinstance(value, dict):
+            raise ValueError("Ollama metadata 응답이 JSON object가 아닙니다")
+        return value
+
+    def _get_json(self, url: str, timeout_s: float) -> dict:
+        if self.http_get is not None:
+            raw = self.http_get(url, timeout_s)
+        else:
+            request = urllib.request.Request(url, method="GET")
+            with urllib.request.urlopen(request, timeout=timeout_s) as response:
+                raw = response.read()
+        decoded = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+        value = json.loads(decoded)
+        if not isinstance(value, dict):
+            raise ValueError("Ollama tags 응답이 JSON object가 아닙니다")
+        return value
+
+    def _fetch_model_metadata(self) -> dict:
+        if self._model_metadata_loaded:
+            return dict(self._model_metadata or {})
+        self._model_metadata_loaded = True
+        timeout_s = min(5.0, max(1.0, float(self.timeout_s)))
+        errors: list[str] = []
+        show: dict | None = None
+        tags: dict | None = None
+        try:
+            show = self._post_json(
+                f"{self.host}/api/show", {"name": self.model}, timeout_s,
+            )
+        except Exception as exc:
+            errors.append(f"/api/show {type(exc).__name__}: {exc}")
+        try:
+            if show is None or not show.get("digest"):
+                tags = self._get_json(f"{self.host}/api/tags", timeout_s)
+        except Exception as exc:
+            errors.append(f"/api/tags {type(exc).__name__}: {exc}")
+
+        details: dict = {}
+        digest = None
+        source = None
+        if isinstance(show, dict):
+            details = show.get("details") if isinstance(show.get("details"), dict) else {}
+            digest = show.get("digest")
+            source = "/api/show"
+        if isinstance(tags, dict):
+            models = tags.get("models")
+            if isinstance(models, list):
+                match = next(
+                    (
+                        item for item in models
+                        if isinstance(item, dict)
+                        and (item.get("name") == self.model or item.get("model") == self.model)
+                    ),
+                    None,
+                )
+                if isinstance(match, dict):
+                    tag_details = match.get("details")
+                    if isinstance(tag_details, dict):
+                        details = {**details, **tag_details}
+                    digest = digest or match.get("digest")
+                    source = source or "/api/tags"
+                elif show is None:
+                    errors.append(f"/api/tags에서 model={self.model}을 찾지 못함")
+
+        metadata = {
+            "digest": digest,
+            "parameter_size": details.get("parameter_size"),
+            "quantization_level": details.get("quantization_level"),
+            "source": source,
+            "error": None,
+        }
+        missing = [
+            name for name in ("digest", "parameter_size", "quantization_level")
+            if not metadata.get(name)
+        ]
+        if missing:
+            reason = "; ".join(errors) if errors else "응답에 필요한 필드가 없음"
+            metadata["error"] = f"{reason}; missing={','.join(missing)}"
+        self._model_metadata = metadata
+        return dict(metadata)
 
     def pop_call_stats(self) -> list[dict]:
         stats = list(self._call_stats)

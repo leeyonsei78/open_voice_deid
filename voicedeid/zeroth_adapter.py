@@ -1,7 +1,7 @@
 """로컬 Zeroth-Korean(CC BY 4.0) 파일을 Dialogue로 바꾸는 어댑터.
 
 네트워크 다운로드는 하지 않는다. 사용자가 내려받아 둔 ``data/zeroth``만
-읽으며, wav 원음은 git에 넣지 않는다. 배포본마다 매니페스트 형식이 달라질
+읽으며, 음성 원음은 git에 넣지 않는다. 배포본마다 매니페스트 형식이 달라질
 수 있어 JSONL/TSV/TXT sidecar와 파일명·상위 폴더 화자 추론을 함께 지원한다.
 """
 from __future__ import annotations
@@ -9,7 +9,6 @@ from __future__ import annotations
 import csv
 import json
 import re
-import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,24 +31,34 @@ def _speaker_from_name(path: Path) -> str:
     return f"zeroth_{path.parent.name or 'unknown'}"
 
 
-def _wav_index(root: Path) -> dict[str, Path]:
+def _audio_index(root: Path) -> dict[str, Path]:
     out: dict[str, Path] = {}
-    for path in sorted(root.rglob("*.wav")):
-        out[path.name] = path
-        out[path.stem] = path
-        out[path.as_posix()] = path
-        try:
-            out[path.relative_to(root).as_posix()] = path
-        except ValueError:
-            pass
+    for pattern in ("*.wav", "*.flac"):
+        for path in sorted(root.rglob(pattern)):
+            out[path.name] = path
+            out[path.stem] = path
+            out[path.as_posix()] = path
+            try:
+                out[path.relative_to(root).as_posix()] = path
+            except ValueError:
+                pass
     return out
 
 
-def _read_sidecar(path: Path, wavs: dict[str, Path]) -> list[ZerothUtterance]:
+def _read_sidecar(path: Path, audios: dict[str, Path]) -> list[ZerothUtterance]:
     entries: list[ZerothUtterance] = []
-    if path.suffix.lower() == ".jsonl":
+    # OpenSLR 40 uses one line per utterance in ``*.trans.txt``:
+    # ``<audio-stem> <Korean transcript>`` (whitespace, not a TSV file).
+    is_zeroth_trans = path.name.lower().endswith(".trans.txt")
+    if is_zeroth_trans:
         rows = []
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            fields = line.strip().split(maxsplit=1)
+            if len(fields) == 2:
+                rows.append((fields[0], fields[1]))
+    elif path.suffix.lower() == ".jsonl":
+        rows = []
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
             try:
                 rows.append(json.loads(line))
             except json.JSONDecodeError:
@@ -61,7 +70,10 @@ def _read_sidecar(path: Path, wavs: dict[str, Path]) -> list[ZerothUtterance]:
                 if row:
                     rows.append(row)
     for row in rows:
-        if isinstance(row, dict):
+        if is_zeroth_trans:
+            ref, text = row
+            speaker = None
+        elif isinstance(row, dict):
             ref = row.get("wav") or row.get("audio") or row.get("path") or row.get("file")
             text = row.get("text") or row.get("transcript") or row.get("sentence") or ""
             speaker = row.get("speaker_id") or row.get("speaker") or row.get("spk_id")
@@ -72,11 +84,11 @@ def _read_sidecar(path: Path, wavs: dict[str, Path]) -> list[ZerothUtterance]:
         if not ref or not str(text).strip():
             continue
         ref_s = str(ref).replace("\\", "/")
-        wav = wavs.get(ref_s) or wavs.get(Path(ref_s).name) or wavs.get(Path(ref_s).stem)
-        if wav is None:
+        audio = audios.get(ref_s) or audios.get(Path(ref_s).name) or audios.get(Path(ref_s).stem)
+        if audio is None:
             continue
-        speaker_id = f"zeroth_{speaker}" if speaker else _speaker_from_name(wav)
-        entries.append(ZerothUtterance(wav, speaker_id, str(text).strip()))
+        speaker_id = f"zeroth_{speaker}" if speaker else _speaker_from_name(audio)
+        entries.append(ZerothUtterance(audio, speaker_id, str(text).strip()))
     return entries
 
 
@@ -84,7 +96,7 @@ def parse_zeroth_directory(root: str | Path) -> list[ZerothUtterance]:
     root = Path(root)
     if not root.is_dir():
         raise FileNotFoundError(f"Zeroth 디렉터리가 없습니다: {root}")
-    wavs = _wav_index(root)
+    audios = _audio_index(root)
     sidecars = [
         p for p in sorted(root.rglob("*"))
         if p.is_file() and p.suffix.lower() in {".jsonl", ".tsv", ".txt"}
@@ -92,15 +104,15 @@ def parse_zeroth_directory(root: str | Path) -> list[ZerothUtterance]:
     ]
     entries: list[ZerothUtterance] = []
     for sidecar in sidecars:
-        entries.extend(_read_sidecar(sidecar, wavs))
-    # sidecar가 없는 배포본은 wav 옆 transcript.txt 또는 파일명 stem.txt를 시도한다.
+        entries.extend(_read_sidecar(sidecar, audios))
+    # sidecar가 없는 배포본은 audio 옆 transcript.txt 또는 파일명 stem.txt를 시도한다.
     if not entries:
-        for wav in sorted(wavs.values()):
-            txt = wav.with_suffix(".txt")
+        for audio in sorted(set(audios.values())):
+            txt = audio.with_suffix(".txt")
             if txt.is_file():
                 text = txt.read_text(encoding="utf-8").strip()
                 if text:
-                    entries.append(ZerothUtterance(wav, _speaker_from_name(wav), text))
+                    entries.append(ZerothUtterance(audio, _speaker_from_name(audio), text))
     unique: dict[str, ZerothUtterance] = {}
     for item in entries:
         unique[str(item.path.resolve())] = item
@@ -109,9 +121,13 @@ def parse_zeroth_directory(root: str | Path) -> list[ZerothUtterance]:
     return sorted(unique.values(), key=lambda x: (x.speaker_id, x.path.name))
 
 
-def _wav_duration(path: Path) -> float:
-    with wave.open(str(path), "rb") as wav:
-        return wav.getnframes() / max(1, wav.getframerate())
+def _audio_duration(path: Path) -> float:
+    # Reuse the same WAV/FLAC reader as the experiment so adapter statistics
+    # and the actual run use identical duration semantics.
+    from .tts import read_wav
+
+    audio, sr = read_wav(path)
+    return len(audio) / max(1, sr)
 
 
 def build_zeroth_splits(
@@ -144,7 +160,7 @@ def build_zeroth_splits(
         serial = 0
         for speaker in speakers:
             for item in by_speaker[speaker][:count]:
-                duration = _wav_duration(item.path)
+                duration = _audio_duration(item.path)
                 did = f"zeroth_{split}_{serial:04d}"
                 profile = SpeakerProfile(
                     speaker_id=item.speaker_id,

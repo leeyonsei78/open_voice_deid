@@ -501,8 +501,21 @@ def write_wav(path: str | Path, audio: np.ndarray, sr: int) -> None:
 
 
 def read_wav(path: str | Path) -> tuple[np.ndarray, int]:
-    with wave.open(str(path), "rb") as w:
-        sr = w.getframerate()
-        raw = w.readframes(w.getnframes())
-        data = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-    return data, sr
+    path = Path(path)
+    try:
+        with wave.open(str(path), "rb") as w:
+            sr = w.getframerate()
+            raw = w.readframes(w.getnframes())
+            data = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        return data, sr
+    except (wave.Error, EOFError):
+        # Zeroth-Korean OpenSLR 40 is distributed as FLAC. soundfile is
+        # already a dependency of the ECAPA/SpeechBrain runtime and handles
+        # both FLAC and WAV without requiring a system ffmpeg installation.
+        try:
+            import soundfile as sf
+        except Exception as exc:  # pragma: no cover - environment dependent
+            raise RuntimeError("FLAC 입력에는 soundfile이 필요합니다.") from exc
+        data, sr = sf.read(str(path), dtype="float32", always_2d=True)
+        data = np.asarray(data, dtype=np.float32).mean(axis=1)
+        return data, int(sr)

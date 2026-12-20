@@ -168,6 +168,13 @@ class McAdamsAnonymizer:
         y = (out_buf / norm_buf)[pad: pad + n]
         if self.preemphasis > 0:
             y = signal.lfilter([1.0], [1.0, -self.preemphasis], y)
+        # LPC synthesis can reduce the energy substantially for some real
+        # speech frames. Preserve the input RMS so the transformed voice is
+        # not mistaken for silence by downstream VAD/embedding extraction.
+        input_rms = float(np.sqrt(np.mean(np.asarray(x, dtype=np.float64) ** 2)))
+        output_rms = float(np.sqrt(np.mean(np.asarray(y, dtype=np.float64) ** 2)))
+        if input_rms > 1e-8 and output_rms > 1e-8:
+            y = y * (input_rms / output_rms)
         return y.astype(np.float32)
 
     def process(self, audio, sr, rng=None, segment_bounds=None) -> np.ndarray:

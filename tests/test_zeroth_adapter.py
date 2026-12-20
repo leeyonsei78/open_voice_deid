@@ -2,8 +2,10 @@ import json
 import wave
 
 import numpy as np
+import soundfile as sf
 
 from voicedeid.zeroth_adapter import build_zeroth_splits, parse_zeroth_directory
+from voicedeid.tts import read_wav
 
 
 def _wav(path):
@@ -37,3 +39,23 @@ def test_parse_and_split_zeroth_fixture(tmp_path):
     )
     assert all(not d.fictional and not d.gold and d.audio_path for d in train + test)
     assert meta["license"] == "CC BY 4.0" and meta["n_speakers"] == 4
+
+
+def test_parse_zeroth_native_flac_trans_sidecar(tmp_path):
+    root = tmp_path / "zeroth"
+    audio_dir = root / "train_data_01" / "003" / "104"
+    audio_dir.mkdir(parents=True)
+    name = "104_003_0001"
+    sf.write(audio_dir / f"{name}.flac", np.zeros(1600, dtype=np.float32), 16000)
+    (audio_dir / "104_003.trans.txt").write_text(
+        f"{name} 한국어 원문 발화\n", encoding="utf-8"
+    )
+
+    parsed = parse_zeroth_directory(root)
+
+    assert len(parsed) == 1
+    assert parsed[0].path.suffix == ".flac"
+    assert parsed[0].speaker_id == "zeroth_104"
+    assert parsed[0].text == "한국어 원문 발화"
+    audio, sr = read_wav(parsed[0].path)
+    assert sr == 16000 and audio.shape == (1600,)

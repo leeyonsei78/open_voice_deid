@@ -50,6 +50,8 @@ def test_mcadams_preserves_length_finite_and_changes_spectrum():
     y = vc.process(x, sr)
     assert len(y) == len(x) and y.dtype == np.float32
     assert np.all(np.isfinite(y))
+    assert np.isclose(np.sqrt(np.mean(x.astype(np.float64) ** 2)),
+                      np.sqrt(np.mean(y.astype(np.float64) ** 2)), rtol=1e-4)
     # 스펙트럼 봉투가 바뀐다 (상관이 1이 아님)
     n = min(len(x), len(y))
     spec_x = np.abs(np.fft.rfft(x[:n] * np.hanning(n)))

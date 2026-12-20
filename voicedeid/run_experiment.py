@@ -277,6 +277,19 @@ def _persist_progress(out_dir: Path, state: _ProgressState) -> None:
     _write_jsonl_atomic(out_dir / "raw.jsonl", state.records)
 
 
+def _limit_zeroth_by_speaker(dialogues: list[Dialogue], limit_speakers: int) -> list[Dialogue]:
+    """Keep all utterances for the first N speakers in a Zeroth split."""
+    selected: list[str] = []
+    for dialogue in dialogues:
+        speaker_id = dialogue.speakers[0].speaker_id
+        if speaker_id not in selected and len(selected) < limit_speakers:
+            selected.append(speaker_id)
+    return [
+        dialogue for dialogue in dialogues
+        if dialogue.speakers[0].speaker_id in selected
+    ]
+
+
 # ---------------------------------------------------------------------------
 # 실행
 # ---------------------------------------------------------------------------
@@ -321,9 +334,13 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
             seed=seed,
         )
         if limit_dialogues:
-            dialogues_train = dialogues_train[:limit_dialogues]
-            dialogues_test = dialogues_test[:limit_dialogues]
-        n_train, n_test = len(dialogues_train), len(dialogues_test)
+            # Zeroth의 각 Dialogue는 한 화자의 단일 발화다. 단순히 앞의
+            # N개 발화만 자르면 한 화자만 남아 S1 negative pair가 사라진다.
+            # 따라서 Zeroth smoke에서는 --limit N을 split별 화자 수로
+            # 적용하여, 선택 화자의 등록·시험 발화를 모두 유지한다.
+            dialogues_train = _limit_zeroth_by_speaker(dialogues_train, limit_dialogues)
+            dialogues_test = _limit_zeroth_by_speaker(dialogues_test, limit_dialogues)
+            n_train, n_test = len(dialogues_train), len(dialogues_test)
     else:
         if limit_dialogues:
             n_test = min(n_test, limit_dialogues)
@@ -996,7 +1013,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", required=True, help="YAML 설정 경로 (예: configs/smoke.yaml)")
     ap.add_argument("--out", default=None, help="출력 상위 디렉터리 (기본: 설정의 runs_dir)")
     ap.add_argument("--run-id", default=None, help="실행 id (기본: run_name_타임스탬프)")
-    ap.add_argument("--limit", type=int, default=None, help="test/train 대화 수 상한 (빠른 점검용)")
+    ap.add_argument(
+        "--limit", type=int, default=None,
+        help="test/train 대화 수 상한 (Zeroth는 split별 화자 수, 빠른 점검용)",
+    )
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--resume", action="store_true", help="기존 run의 성공 조건을 건너뛰고 이어서 실행")
     args = ap.parse_args(argv)

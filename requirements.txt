@@ -6,6 +6,7 @@
 numpy>=2.0
 scipy>=1.11
 PyYAML>=6.0
+soundfile>=0.12
 pytest>=8.0
 
 # --- optional (실제 모델 파일럿 configs/pilot_local_pc.yaml 용) ---------------

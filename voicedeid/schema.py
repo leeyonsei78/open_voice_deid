@@ -290,6 +290,7 @@ class RunRecord:
     error: Optional[str] = None
     retries: int = 0
     timings_s: dict = field(default_factory=dict)
+    llm_stats: dict = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------

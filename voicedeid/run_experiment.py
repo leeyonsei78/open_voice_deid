@@ -131,6 +131,62 @@ def _embedding_key(row: dict) -> tuple[str, str, str, str, str]:
     )
 
 
+def _empty_llm_stats() -> dict:
+    return {
+        "calls": 0,
+        "failures": 0,
+        "empty_responses": 0,
+        "call_durations_s": [],
+        "duration_s_total": 0.0,
+        "duration_s_mean": 0.0,
+        "unlocated_candidates": 0,
+    }
+
+
+def _summarize_llm_events(events: list[dict]) -> dict:
+    out = _empty_llm_stats()
+    for event in events:
+        out["calls"] += 1
+        out["failures"] += int(bool(event.get("failure", False)))
+        out["empty_responses"] += int(bool(event.get("empty_response", False)))
+        out["unlocated_candidates"] += int(event.get("unlocated_candidates", 0) or 0)
+        out["call_durations_s"].append(round(float(event.get("duration_s", 0.0) or 0.0), 6))
+    out["duration_s_total"] = round(sum(out["call_durations_s"]), 6)
+    out["duration_s_mean"] = round(
+        out["duration_s_total"] / out["calls"], 6
+    ) if out["calls"] else 0.0
+    return out
+
+
+def _merge_llm_stats(left: dict | None, right: dict | None) -> dict:
+    out = _empty_llm_stats()
+    for stats in (left or {}, right or {}):
+        out["calls"] += int(stats.get("calls", 0) or 0)
+        out["failures"] += int(stats.get("failures", 0) or 0)
+        out["empty_responses"] += int(stats.get("empty_responses", 0) or 0)
+        out["unlocated_candidates"] += int(stats.get("unlocated_candidates", 0) or 0)
+        out["call_durations_s"].extend(
+            round(float(value), 6) for value in (stats.get("call_durations_s") or [])
+        )
+    out["duration_s_total"] = round(sum(out["call_durations_s"]), 6)
+    out["duration_s_mean"] = round(
+        out["duration_s_total"] / out["calls"], 6
+    ) if out["calls"] else 0.0
+    return out
+
+
+def _aggregate_llm_stats(records: list[RunRecord]) -> dict:
+    total = _empty_llm_stats()
+    by_record: dict[str, dict] = {}
+    for record in records:
+        stats = _merge_llm_stats(None, getattr(record, "llm_stats", None))
+        key = f"{record.split}::{record.dialogue_id}::{record.condition}"
+        by_record[key] = stats
+        total = _merge_llm_stats(total, stats)
+    total["by_record"] = by_record
+    return total
+
+
 class _ProgressState:
     """조건 단위 커밋 상태.
 
@@ -400,6 +456,20 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
     for note in cfg.get("notes", []) or []:
         manifest.notes.append(str(note))
 
+    def consume_detector_events(split: str, dialogue_id: str, condition: str, attempt: int) -> dict:
+        """실행기에서 탐지기 telemetry와 fallback 오류를 한 번에 소비한다."""
+        for failure in getattr(detector, "pop_failures", lambda: [])():
+            manifest.failures.append({
+                "split": split,
+                "dialogue_id": dialogue_id,
+                "condition": condition,
+                "attempt": attempt,
+                "error": failure.get("error", "탐지기 fallback"),
+                "traceback": failure.get("traceback", ""),
+            })
+        events = getattr(detector, "pop_llm_stats", lambda: [])()
+        return _summarize_llm_events(list(events))
+
     # 합성음
     audio_by_dialogue: dict[str, tuple[np.ndarray, int]] = {}
     dialogue_by_id: dict[str, Dialogue] = {}
@@ -438,25 +508,22 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                 if resume and existing is not None and existing.error is None:
                     continue
                 attempt = 0
+                llm_stats = _empty_llm_stats()
                 while True:
                     try:
                         t0 = time.time()
                         out = run_condition(d, audio0, sr0, cond, services)
-                        for failure in getattr(detector, "pop_failures", lambda: [])():
-                            manifest.failures.append({
-                                "split": split,
-                                "dialogue_id": d.dialogue_id,
-                                "condition": cond.id,
-                                "attempt": attempt,
-                                "error": failure.get("error", "탐지기 fallback"),
-                                "traceback": failure.get("traceback", ""),
-                            })
+                        llm_stats = _merge_llm_stats(
+                            llm_stats,
+                            consume_detector_events(split, d.dialogue_id, cond.id, attempt),
+                        )
                         t1 = time.time()
                         ev = eval_asr_backend.transcribe(out.audio, sr0)
                         t2 = time.time()
                         rec = _evaluate(dialogue=d, cond=cond, out=out, eval_asr=ev, split=split, sr=sr0)
                         rec.timings_s = {"condition": round(t1 - t0, 4), "eval_asr": round(t2 - t1, 4)}
                         rec.retries = attempt
+                        rec.llm_stats = llm_stats
                         extracted = extract_utterance_embeddings(out.audio, sr0, d, embedder)
                         progress.commit_success(rec, ev.text, extracted)
                         _persist_progress(out_dir, progress)
@@ -465,6 +532,10 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                                   f"R1={rec.r1_matched}/{rec.n_gold} O1={rec.o1:.3f} U1={rec.u1:.3f}", flush=True)
                         break
                     except Exception as e:
+                        llm_stats = _merge_llm_stats(
+                            llm_stats,
+                            consume_detector_events(split, d.dialogue_id, cond.id, attempt),
+                        )
                         manifest.failures.append({
                             "split": split, "dialogue_id": d.dialogue_id, "condition": cond.id,
                             "attempt": attempt, "error": f"{type(e).__name__}: {e}",
@@ -478,6 +549,7 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                             consultation_type=d.consultation_type, split=split,
                             speakers=[s.speaker_id for s in d.speakers], n_gold=len(d.gold),
                             duration=d.duration, error=f"{type(e).__name__}: {e}", retries=attempt,
+                            llm_stats=llm_stats,
                         )
                         progress.commit_failure(rec)
                         _persist_progress(out_dir, progress)
@@ -637,6 +709,7 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
     subgroup = _subgroup_analysis(test_recs, cond_ids, dialogue_by_id)
 
     # ---- 저장 ----
+    manifest.llm_stats = _aggregate_llm_stats(records)
     _write_metrics_csv(out_dir / "metrics.csv", summary, cond_ids)
     _write_comparisons_csv(out_dir / "comparisons.csv", comparisons)
     _persist_progress(out_dir, progress)

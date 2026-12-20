@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 import traceback
@@ -207,7 +208,13 @@ class DeidTargetDetector:
             trigger_window_chars=cfg.get("trigger_window_chars", 30),
         )
         llm_cfg = cfg.get("llm") or {}
-        self.llm = OllamaDetector(**{k: llm_cfg[k] for k in ("model", "host", "timeout_s") if k in llm_cfg}) if llm_cfg.get("enabled") else None
+        self.llm = OllamaDetector(
+            **{
+                k: llm_cfg[k]
+                for k in ("model", "host", "think", "num_ctx", "num_predict", "timeout_s")
+                if k in llm_cfg
+            }
+        ) if llm_cfg.get("enabled") else None
         self.detector_id = "rule_lexicon_v1" + ("+ollama" if self.llm is not None else "")
         self._failures: list[dict] = []
 
@@ -352,6 +359,13 @@ class DeidTargetDetector:
         self._failures.clear()
         return failures
 
+    def pop_llm_stats(self) -> list[dict]:
+        """탐지기 내부 LLM 호출 telemetry를 소비한다."""
+        if self.llm is None:
+            return []
+        pop = getattr(self.llm, "pop_call_stats", None)
+        return list(pop()) if callable(pop) else []
+
 
 def _merge_candidates(cands: list[dict]) -> list[dict]:
     """겹치는 후보는 긴 스팬, 같은 길이면 높은 confidence 우선으로 병합한다."""
@@ -401,61 +415,132 @@ _CAT_FROM_STR = {
 
 
 class OllamaDetector:
-    """Ollama 로컬 LLM 탐지기 인터페이스 (호출만 정의, 기본 비활성)."""
+    """Ollama 로컬 LLM 탐지기 인터페이스 (기본 비활성)."""
 
     def __init__(
         self,
         model: str = "qwen2.5:14b",
         host: str = "http://localhost:11434",
+        think: bool = False,
+        num_ctx: int | None = None,
+        num_predict: int | None = None,
         timeout_s: int = 60,
         http_post: Callable[[str, bytes, float], bytes] | None = None,
     ) -> None:
         self.model = model
         self.host = host.rstrip("/")
+        self.think = bool(think)
+        self.num_ctx = int(num_ctx) if num_ctx is not None else None
+        self.num_predict = int(num_predict) if num_predict is not None else None
         self.timeout_s = timeout_s
         self.http_post = http_post
+        self._call_stats: list[dict] = []
 
     def model_info(self) -> dict:
-        return {"id": f"ollama:{self.model}", "revision": "local", "weights_sha256": None, "backend": "ollama"}
+        return {
+            "id": f"ollama:{self.model}",
+            "revision": "local",
+            "weights_sha256": None,
+            "backend": "ollama",
+            "think": self.think,
+            "num_ctx": self.num_ctx,
+            "num_predict": self.num_predict,
+            "timeout_s": self.timeout_s,
+        }
+
+    def pop_call_stats(self) -> list[dict]:
+        stats = list(self._call_stats)
+        self._call_stats.clear()
+        return stats
 
     def llm_candidates(self, asr: AsrResult) -> list[dict]:
+        started = time.perf_counter()
+        stat = {
+            "failure": False,
+            "empty_response": False,
+            "unlocated_candidates": 0,
+        }
         prompt = _LLM_PROMPT.format(text=asr.text)
-        body = json.dumps({"model": self.model, "prompt": prompt, "stream": False, "format": "json"}).encode("utf-8")
         try:
-            if self.http_post is not None:
-                raw_response = self.http_post(f"{self.host}/api/generate", body, self.timeout_s)
-                payload = json.loads(raw_response.decode("utf-8") if isinstance(raw_response, bytes) else raw_response)
-            else:
-                req = urllib.request.Request(
-                    f"{self.host}/api/generate", data=body,
-                    headers={"Content-Type": "application/json"},
-                )
-                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
-                    payload = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
-            raise DetectorBackendError(f"Ollama 호출 실패 ({self.host}, model={self.model}): {e}") from e
-        try:
-            raw = json.loads(payload.get("response", "[]"))
+            options = {}
+            if self.num_ctx is not None:
+                options["num_ctx"] = self.num_ctx
+            if self.num_predict is not None:
+                options["num_predict"] = self.num_predict
+            request_body = {
+                "model": self.model,
+                "prompt": prompt,
+                "stream": False,
+                "format": "json",
+                "think": self.think,
+            }
+            if options:
+                request_body["options"] = options
+            body = json.dumps(request_body, ensure_ascii=False).encode("utf-8")
+            try:
+                if self.http_post is not None:
+                    raw_response = self.http_post(f"{self.host}/api/generate", body, self.timeout_s)
+                    payload = json.loads(
+                        raw_response.decode("utf-8") if isinstance(raw_response, bytes) else raw_response
+                    )
+                else:
+                    req = urllib.request.Request(
+                        f"{self.host}/api/generate", data=body,
+                        headers={"Content-Type": "application/json"},
+                    )
+                    with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                        payload = json.loads(resp.read().decode("utf-8"))
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                raise DetectorBackendError(
+                    f"Ollama 호출 실패 ({self.host}, model={self.model}): {e}"
+                ) from e
+            if not isinstance(payload, dict):
+                raise DetectorBackendError("Ollama 응답이 JSON object가 아닙니다")
+            response_text = payload.get("response", "")
+            if not isinstance(response_text, str) or not response_text.strip():
+                stat["empty_response"] = True
+                return []
+            try:
+                raw = json.loads(response_text)
+            except Exception as e:
+                raise DetectorBackendError(f"Ollama 응답 JSON 파싱 실패: {e}") from e
             if isinstance(raw, dict):
                 raw = raw.get("items", raw.get("spans", []))
+            out: list[dict] = []
+            valid_items = 0
+            for it in raw if isinstance(raw, list) else []:
+                if not isinstance(it, dict):
+                    continue
+                txt = str(it.get("text", "")).strip()
+                cat = _CAT_FROM_STR.get(str(it.get("category", "")).strip().lower())
+                if not txt or cat is None:
+                    continue
+                valid_items += 1
+                start = 0
+                found = False
+                while True:
+                    i = asr.text.find(txt, start)
+                    if i < 0:
+                        break
+                    found = True
+                    start = i + len(txt)
+                    out.append({
+                        "char_start": i, "char_end": i + len(txt), "category": cat, "subtype": "llm",
+                        "confidence": 0.7, "method": "ollama_llm", "is_number": False, "text": txt,
+                    })
+                if not found:
+                    stat["unlocated_candidates"] += 1
+            if isinstance(raw, list) and not raw:
+                stat["empty_response"] = True
+            elif valid_items == 0 and isinstance(raw, list):
+                stat["empty_response"] = True
+            return out
+        except DetectorBackendError:
+            stat["failure"] = True
+            raise
         except Exception as e:
-            raise DetectorBackendError(f"Ollama 응답 JSON 파싱 실패: {e}") from e
-        out: list[dict] = []
-        for it in raw if isinstance(raw, list) else []:
-            if not isinstance(it, dict):
-                continue
-            txt = str(it.get("text", "")).strip()
-            cat = _CAT_FROM_STR.get(str(it.get("category", "")).strip().lower())
-            if not txt or cat is None:
-                continue
-            start = 0
-            while True:
-                i = asr.text.find(txt, start)
-                if i < 0:
-                    break
-                start = i + len(txt)
-                out.append({
-                    "char_start": i, "char_end": i + len(txt), "category": cat, "subtype": "llm",
-                    "confidence": 0.7, "method": "ollama_llm", "is_number": False, "text": txt,
-                })
-        return out
+            stat["failure"] = True
+            raise DetectorBackendError(f"Ollama 응답 처리 실패: {e}") from e
+        finally:
+            stat["duration_s"] = round(time.perf_counter() - started, 6)
+            self._call_stats.append(stat)

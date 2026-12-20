@@ -50,6 +50,9 @@ def test_tiny_end_to_end_run(tmp_path):
     assert manifest["failures"] == []
     assert manifest["models"]["tts"]["id"].startswith("mock")
     assert len(manifest["protocol_hash"]) == 64 and manifest["code_hash"]
+    assert manifest["llm_stats"]["calls"] == 0
+    assert len(manifest["llm_stats"]["by_record"]) == len(recs)
+    assert all(record["llm_stats"]["calls"] == 0 for record in recs)
 
     with open(out / "metrics.csv", encoding="utf-8-sig") as f:
         rows = {r["condition"]: r for r in csv.DictReader(f)}

@@ -25,6 +25,70 @@ def test_ollama_http_injection_maps_exact_substring():
     assert result[0]["category"] == Category.PERSONAL_INFO
 
 
+def test_ollama_request_options_and_call_telemetry():
+    captured = {}
+
+    def post(url, body, timeout):
+        captured.update(url=url, body=json.loads(body), timeout=timeout)
+        payload = {"response": json.dumps({"items": [
+            {"text": "홍길동", "category": "personal_info"},
+            {"text": "없는 후보", "category": "personal_info"},
+        ]}, ensure_ascii=False)}
+        return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+    detector = OllamaDetector(
+        model="gemma4:26b",
+        think=False,
+        num_ctx=8192,
+        num_predict=2048,
+        timeout_s=300,
+        http_post=post,
+    )
+    result = detector.llm_candidates(_asr("성함은 홍길동입니다"))
+
+    assert len(result) == 1
+    assert captured["url"].endswith("/api/generate")
+    assert captured["timeout"] == 300
+    assert captured["body"]["model"] == "gemma4:26b"
+    assert captured["body"]["think"] is False
+    assert captured["body"]["options"] == {"num_ctx": 8192, "num_predict": 2048}
+    stats = detector.pop_call_stats()
+    assert len(stats) == 1
+    assert stats[0]["failure"] is False
+    assert stats[0]["empty_response"] is False
+    assert stats[0]["unlocated_candidates"] == 1
+    assert stats[0]["duration_s"] >= 0
+
+
+def test_ollama_empty_response_is_recorded():
+    def post(url, body, timeout):
+        return json.dumps({"response": "[]"}).encode("utf-8")
+
+    detector = OllamaDetector(http_post=post)
+    assert detector.llm_candidates(_asr("개인정보가 없습니다")) == []
+    stats = detector.pop_call_stats()
+    assert stats[0]["empty_response"] is True
+    assert stats[0]["failure"] is False
+
+
+def test_deid_detector_passes_llm_options():
+    detector = DeidTargetDetector({
+        "llm": {
+            "enabled": True,
+            "model": "gemma4:26b",
+            "think": False,
+            "num_ctx": 8192,
+            "num_predict": 2048,
+            "timeout_s": 300,
+        },
+    })
+    assert detector.llm.model == "gemma4:26b"
+    assert detector.llm.think is False
+    assert detector.llm.num_ctx == 8192
+    assert detector.llm.num_predict == 2048
+    assert detector.llm.timeout_s == 300
+
+
 def test_ollama_invalid_json_falls_back_to_rules():
     class Bad:
         def llm_candidates(self, asr):

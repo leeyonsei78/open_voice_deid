@@ -39,7 +39,7 @@ def test_tiny_end_to_end_run(tmp_path):
     cfg_path = _tiny_cfg(tmp_path)
     out = run_experiment(cfg_path, run_id="r1", verbose=False)
     out = Path(out)
-    for name in ("raw.jsonl", "metrics.csv", "report.md", "comparisons.csv", "manifest.json", "config_resolved.json"):
+    for name in ("raw.jsonl", "metrics.csv", "report.md", "comparisons.csv", "manifest.json", "config_resolved.json", "llm_calls.jsonl"):
         assert (out / name).exists(), name
 
     recs = [json.loads(l) for l in (out / "raw.jsonl").read_text(encoding="utf-8").splitlines()]

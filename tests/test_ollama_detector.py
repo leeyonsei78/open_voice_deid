@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from voicedeid.asr import attach_char_offsets
 from voicedeid.detect import DeidTargetDetector, DetectorBackendError, OllamaDetector, _merge_candidates
 from voicedeid.schema import AsrResult, AsrWord, Category
@@ -52,23 +54,86 @@ def test_ollama_request_options_and_call_telemetry():
     assert captured["body"]["model"] == "gemma4:26b"
     assert captured["body"]["think"] is False
     assert captured["body"]["options"] == {"num_ctx": 8192, "num_predict": 2048}
+    assert captured["body"]["format"] == {
+        "type": "object",
+        "properties": {
+            "items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string"},
+                        "category": {
+                            "type": "string",
+                            "enum": ["personal_info", "unique_id", "credit_info", "medical"],
+                        },
+                    },
+                    "required": ["text", "category"],
+                },
+            },
+        },
+        "required": ["items"],
+    }
+    assert '{"items":[' in captured["body"]["prompt"]
+    assert "홍길동" in captured["body"]["prompt"]
+    assert "010-1234-5678" in captured["body"]["prompt"]
+    assert "당뇨병" in captured["body"]["prompt"]
     stats = detector.pop_call_stats()
     assert len(stats) == 1
     assert stats[0]["failure"] is False
-    assert stats[0]["empty_response"] is False
     assert stats[0]["unlocated_candidates"] == 1
+    assert stats[0]["located_candidates"] == 1
+    assert stats[0]["response_preview"] == '{"items": [{"text": "홍길동", "category": "personal_info"}, {"text": "없는 후보", "category": "personal_info"}]}'
+    assert stats[0]["empty_kind"] is None
     assert stats[0]["duration_s"] >= 0
 
 
-def test_ollama_empty_response_is_recorded():
+def test_ollama_whitespace_insensitive_candidate_mapping():
+    def post(url, body, timeout):
+        return json.dumps({"response": json.dumps({"items": [
+            {"text": "010 1234 5678", "category": "personal_info"},
+        ]}, ensure_ascii=False)}, ensure_ascii=False).encode("utf-8")
+
+    detector = OllamaDetector(http_post=post)
+    result = detector.llm_candidates(_asr("연락처는 010  1234 5678입니다"))
+    assert len(result) == 1
+    assert result[0]["char_start"] == 5
+    assert result[0]["char_end"] == 19
+    stats = detector.pop_call_stats()[0]
+    assert stats["located_candidates"] == 1
+    assert stats["unlocated_candidates"] == 0
+
+
+def test_ollama_empty_response_kinds_are_recorded():
     def post(url, body, timeout):
         return json.dumps({"response": "[]"}).encode("utf-8")
 
     detector = OllamaDetector(http_post=post)
     assert detector.llm_candidates(_asr("개인정보가 없습니다")) == []
     stats = detector.pop_call_stats()
-    assert stats[0]["empty_response"] is True
+    assert stats[0]["empty_kind"] == "items_empty"
     assert stats[0]["failure"] is False
+
+    def blank_post(url, body, timeout):
+        return json.dumps({"response": ""}).encode("utf-8")
+
+    detector = OllamaDetector(http_post=blank_post)
+    assert detector.llm_candidates(_asr("개인정보가 없습니다")) == []
+    stats = detector.pop_call_stats()
+    assert stats[0]["empty_kind"] == "response_empty"
+
+
+def test_ollama_failure_telemetry_keeps_reason():
+    def post(url, body, timeout):
+        raise OSError("connection refused")
+
+    detector = OllamaDetector(http_post=post)
+    with pytest.raises(DetectorBackendError):
+        detector.llm_candidates(_asr("보험료는 120,000원입니다"))
+    stats = detector.pop_call_stats()
+    assert stats[0]["failure"] is True
+    assert "connection refused" in stats[0]["failure_reason"]
+    assert stats[0]["response_preview"] == ""
 
 
 def test_deid_detector_passes_llm_options():

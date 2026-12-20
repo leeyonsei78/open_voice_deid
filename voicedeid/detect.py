@@ -395,13 +395,42 @@ def _merge_candidates(cands: list[dict]) -> list[dict]:
 # 선택적 LLM 탐지기 (Ollama, 집 PC qwen2.5:14b 용) — 기본 비활성
 # ---------------------------------------------------------------------------
 _LLM_PROMPT = """너는 보험 상담 전사문에서 비식별 대상 정보(개인정보·고유식별정보·개인신용정보·병력정보) 구간을 찾는 탐지기다.
-아래 전사문에서 해당하는 표현을 모두 찾아 JSON 배열로만 답하라. 각 항목은
-{{"text": "<전사문의 정확한 부분문자열>", "category": "personal_info|unique_id|credit_info|medical"}} 형식이다.
-설명이나 다른 글자는 쓰지 마라.
+아래 전사문에서 해당하는 표현을 모두 찾아 반드시 JSON 객체로만 답하라.
+형식은 {{"items":[{{"text":"<전사문의 정확한 부분문자열>","category":"personal_info|unique_id|credit_info|medical"}}]}} 이다.
+찾을 대상이 없으면 반드시 {{"items":[]}}라고 답하라. 설명이나 다른 글자는 쓰지 마라.
+
+예시:
+전사문: "성함은 홍길동이고 연락처는 010-1234-5678이며 당뇨병 진단을 받았습니다."
+응답: {{"items":[
+  {{"text":"홍길동","category":"personal_info"}},
+  {{"text":"010-1234-5678","category":"personal_info"}},
+  {{"text":"당뇨병","category":"medical"}}
+]}}
 
 전사문:
 {text}
 """
+
+_LLM_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "category": {
+                        "type": "string",
+                        "enum": ["personal_info", "unique_id", "credit_info", "medical"],
+                    },
+                },
+                "required": ["text", "category"],
+            },
+        },
+    },
+    "required": ["items"],
+}
 
 _CAT_FROM_STR = {
     "personal_info": Category.PERSONAL_INFO,
@@ -412,6 +441,40 @@ _CAT_FROM_STR = {
     "credit": Category.CREDIT_INFO,
     "medical": Category.MEDICAL,
 }
+
+
+def _find_candidate_spans(text: str, candidate: str) -> list[tuple[int, int]]:
+    """정확히 찾고, 실패하면 공백을 제거한 문자열로 한 번 더 찾는다."""
+    found: list[tuple[int, int]] = []
+    start = 0
+    while True:
+        index = text.find(candidate, start)
+        if index < 0:
+            break
+        found.append((index, index + len(candidate)))
+        start = index + len(candidate)
+    if found:
+        return found
+
+    compact_text: list[str] = []
+    text_positions: list[int] = []
+    for index, char in enumerate(text):
+        if not char.isspace():
+            compact_text.append(char)
+            text_positions.append(index)
+    compact_candidate = "".join(char for char in candidate if not char.isspace())
+    if not compact_candidate:
+        return []
+    compact = "".join(compact_text)
+    start = 0
+    while True:
+        index = compact.find(compact_candidate, start)
+        if index < 0:
+            break
+        end_index = index + len(compact_candidate) - 1
+        found.append((text_positions[index], text_positions[end_index] + 1))
+        start = index + len(compact_candidate)
+    return found
 
 
 class OllamaDetector:
@@ -457,6 +520,10 @@ class OllamaDetector:
         started = time.perf_counter()
         stat = {
             "failure": False,
+            "failure_reason": None,
+            "response_preview": "",
+            "empty_kind": None,
+            "located_candidates": 0,
             "empty_response": False,
             "unlocated_candidates": 0,
         }
@@ -471,7 +538,7 @@ class OllamaDetector:
                 "model": self.model,
                 "prompt": prompt,
                 "stream": False,
-                "format": "json",
+                "format": _LLM_RESPONSE_SCHEMA,
                 "think": self.think,
             }
             if options:
@@ -497,8 +564,10 @@ class OllamaDetector:
             if not isinstance(payload, dict):
                 raise DetectorBackendError("Ollama 응답이 JSON object가 아닙니다")
             response_text = payload.get("response", "")
+            if isinstance(response_text, str):
+                stat["response_preview"] = response_text[:500]
             if not isinstance(response_text, str) or not response_text.strip():
-                stat["empty_response"] = True
+                stat["empty_kind"] = "response_empty"
                 return []
             try:
                 raw = json.loads(response_text)
@@ -508,6 +577,8 @@ class OllamaDetector:
                 raw = raw.get("items", raw.get("spans", []))
             out: list[dict] = []
             valid_items = 0
+            if isinstance(raw, list) and not raw:
+                stat["empty_kind"] = "items_empty"
             for it in raw if isinstance(raw, list) else []:
                 if not isinstance(it, dict):
                     continue
@@ -516,30 +587,26 @@ class OllamaDetector:
                 if not txt or cat is None:
                     continue
                 valid_items += 1
-                start = 0
-                found = False
-                while True:
-                    i = asr.text.find(txt, start)
-                    if i < 0:
-                        break
-                    found = True
-                    start = i + len(txt)
+                spans = _find_candidate_spans(asr.text, txt)
+                if not spans:
+                    stat["unlocated_candidates"] += 1
+                    continue
+                for char_start, char_end in spans:
                     out.append({
-                        "char_start": i, "char_end": i + len(txt), "category": cat, "subtype": "llm",
+                        "char_start": char_start, "char_end": char_end, "category": cat, "subtype": "llm",
                         "confidence": 0.7, "method": "ollama_llm", "is_number": False, "text": txt,
                     })
-                if not found:
-                    stat["unlocated_candidates"] += 1
-            if isinstance(raw, list) and not raw:
-                stat["empty_response"] = True
-            elif valid_items == 0 and isinstance(raw, list):
-                stat["empty_response"] = True
+                stat["located_candidates"] += len(spans)
+            if isinstance(raw, list) and valid_items == 0:
+                stat["empty_kind"] = "items_empty"
             return out
-        except DetectorBackendError:
+        except DetectorBackendError as e:
             stat["failure"] = True
+            stat["failure_reason"] = f"{type(e).__name__}: {e}"
             raise
         except Exception as e:
             stat["failure"] = True
+            stat["failure_reason"] = f"{type(e).__name__}: {e}"
             raise DetectorBackendError(f"Ollama 응답 처리 실패: {e}") from e
         finally:
             stat["duration_s"] = round(time.perf_counter() - started, 6)

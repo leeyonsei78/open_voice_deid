@@ -135,11 +135,15 @@ def _empty_llm_stats() -> dict:
     return {
         "calls": 0,
         "failures": 0,
+        "empty_response_body": 0,
+        "empty_items": 0,
         "empty_responses": 0,
         "call_durations_s": [],
         "duration_s_total": 0.0,
         "duration_s_mean": 0.0,
+        "located_candidates": 0,
         "unlocated_candidates": 0,
+        "added_candidates": 0,
     }
 
 
@@ -148,7 +152,11 @@ def _summarize_llm_events(events: list[dict]) -> dict:
     for event in events:
         out["calls"] += 1
         out["failures"] += int(bool(event.get("failure", False)))
-        out["empty_responses"] += int(bool(event.get("empty_response", False)))
+        empty_kind = event.get("empty_kind")
+        out["empty_response_body"] += int(empty_kind == "response_empty")
+        out["empty_items"] += int(empty_kind == "items_empty")
+        out["empty_responses"] += int(empty_kind in ("response_empty", "items_empty"))
+        out["located_candidates"] += int(event.get("located_candidates", 0) or 0)
         out["unlocated_candidates"] += int(event.get("unlocated_candidates", 0) or 0)
         out["call_durations_s"].append(round(float(event.get("duration_s", 0.0) or 0.0), 6))
     out["duration_s_total"] = round(sum(out["call_durations_s"]), 6)
@@ -163,8 +171,12 @@ def _merge_llm_stats(left: dict | None, right: dict | None) -> dict:
     for stats in (left or {}, right or {}):
         out["calls"] += int(stats.get("calls", 0) or 0)
         out["failures"] += int(stats.get("failures", 0) or 0)
+        out["empty_response_body"] += int(stats.get("empty_response_body", 0) or 0)
+        out["empty_items"] += int(stats.get("empty_items", 0) or 0)
         out["empty_responses"] += int(stats.get("empty_responses", 0) or 0)
+        out["located_candidates"] += int(stats.get("located_candidates", 0) or 0)
         out["unlocated_candidates"] += int(stats.get("unlocated_candidates", 0) or 0)
+        out["added_candidates"] += int(stats.get("added_candidates", 0) or 0)
         out["call_durations_s"].extend(
             round(float(value), 6) for value in (stats.get("call_durations_s") or [])
         )
@@ -359,6 +371,9 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
     rid = run_id or f"{cfg.get('run_name', 'run')}_{stamp}"
     out_dir = runs_dir / rid
     out_dir.mkdir(parents=True, exist_ok=True)
+    llm_calls_path = out_dir / "llm_calls.jsonl"
+    if not llm_calls_path.exists():
+        llm_calls_path.touch()
     resolved_config = canonical_json(cfg)
     if resume:
         resolved_path = out_dir / "config_resolved.json"
@@ -467,8 +482,25 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                 "error": failure.get("error", "탐지기 fallback"),
                 "traceback": failure.get("traceback", ""),
             })
-        events = getattr(detector, "pop_llm_stats", lambda: [])()
-        return _summarize_llm_events(list(events))
+        events = list(getattr(detector, "pop_llm_stats", lambda: [])())
+        if events:
+            with llm_calls_path.open("a", encoding="utf-8") as f:
+                for event in events:
+                    f.write(json.dumps({
+                        "recorded_at": now_iso(),
+                        "split": split,
+                        "dialogue_id": dialogue_id,
+                        "condition": condition,
+                        "attempt": attempt,
+                        "response_preview": str(event.get("response_preview", ""))[:500],
+                        "failure": bool(event.get("failure", False)),
+                        "failure_reason": event.get("failure_reason"),
+                        "empty_kind": event.get("empty_kind"),
+                        "duration_s": event.get("duration_s"),
+                        "located_candidates": event.get("located_candidates", 0),
+                        "unlocated_candidates": event.get("unlocated_candidates", 0),
+                    }, ensure_ascii=False) + "\n")
+        return _summarize_llm_events(events)
 
     # 합성음
     audio_by_dialogue: dict[str, tuple[np.ndarray, int]] = {}
@@ -523,6 +555,10 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                         rec = _evaluate(dialogue=d, cond=cond, out=out, eval_asr=ev, split=split, sr=sr0)
                         rec.timings_s = {"condition": round(t1 - t0, 4), "eval_asr": round(t2 - t1, 4)}
                         rec.retries = attempt
+                        llm_stats["added_candidates"] = sum(
+                            1 for span in (out.detection.spans if out.detection else [])
+                            if span.method == "ollama_llm"
+                        )
                         rec.llm_stats = llm_stats
                         extracted = extract_utterance_embeddings(out.audio, sr0, d, embedder)
                         progress.commit_success(rec, ev.text, extracted)
@@ -722,7 +758,7 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
     )
     artifact_names = (
         "raw.jsonl", "metrics.csv", "comparisons.csv",
-        "config_resolved.json", "report.md", "embeddings.jsonl",
+        "config_resolved.json", "report.md", "embeddings.jsonl", "llm_calls.jsonl",
     )
     manifest.artifacts = {
         name: {

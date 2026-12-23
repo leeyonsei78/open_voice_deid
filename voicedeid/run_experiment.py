@@ -136,6 +136,8 @@ def _empty_llm_stats() -> dict:
     return {
         "calls": 0,
         "failures": 0,
+        "timeouts": 0,
+        "thinking_responses": 0,
         "empty_response_body": 0,
         "empty_items": 0,
         "empty_responses": 0,
@@ -153,6 +155,8 @@ def _summarize_llm_events(events: list[dict]) -> dict:
     for event in events:
         out["calls"] += 1
         out["failures"] += int(bool(event.get("failure", False)))
+        out["timeouts"] += int(bool(event.get("timed_out", False)))
+        out["thinking_responses"] += int(bool(event.get("thinking_response", False)))
         empty_kind = event.get("empty_kind")
         out["empty_response_body"] += int(empty_kind == "response_empty")
         out["empty_items"] += int(empty_kind == "items_empty")
@@ -172,6 +176,8 @@ def _merge_llm_stats(left: dict | None, right: dict | None) -> dict:
     for stats in (left or {}, right or {}):
         out["calls"] += int(stats.get("calls", 0) or 0)
         out["failures"] += int(stats.get("failures", 0) or 0)
+        out["timeouts"] += int(stats.get("timeouts", 0) or 0)
+        out["thinking_responses"] += int(stats.get("thinking_responses", 0) or 0)
         out["empty_response_body"] += int(stats.get("empty_response_body", 0) or 0)
         out["empty_items"] += int(stats.get("empty_items", 0) or 0)
         out["empty_responses"] += int(stats.get("empty_responses", 0) or 0)
@@ -346,6 +352,12 @@ def _persist_progress(out_dir: Path, state: _ProgressState) -> None:
     _write_jsonl_atomic(out_dir / "raw.jsonl", state.records)
 
 
+def _save_manifest_pair(manifest: RunManifest, out_dir: Path) -> None:
+    """기존 manifest와 운영용 별칭을 동시에 갱신한다."""
+    manifest.save(out_dir / "manifest.json")
+    manifest.save(out_dir / "run_manifest.json")
+
+
 def _limit_zeroth_by_speaker(dialogues: list[Dialogue], limit_speakers: int) -> list[Dialogue]:
     """Keep all utterances for the first N speakers in a Zeroth split."""
     selected: list[str] = []
@@ -391,6 +403,15 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
             raise FileExistsError(f"기존 run입니다. 이어 하려면 --resume을 사용하세요: {out_dir}")
         progress = _ProgressState()
     (out_dir / "config_resolved.json").write_text(resolved_config, encoding="utf-8")
+    previous_events: list[dict] = []
+    prior_manifest_path = out_dir / "run_manifest.json"
+    if resume and prior_manifest_path.exists():
+        try:
+            prior = json.loads(prior_manifest_path.read_text(encoding="utf-8"))
+            if isinstance(prior.get("operational_events"), list):
+                previous_events = prior["operational_events"]
+        except Exception:
+            previous_events = []
 
     cond_ids: list[str] = list(cfg.get("conditions", ["A", "B", "C", "D1", "D2", "S"]))
     conditions = [get_condition(c) for c in cond_ids]
@@ -466,6 +487,12 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
             "n_test": n_test,
             "limit": limit_dialogues,
         },
+        llm_request=detector.llm.request_spec() if detector.llm is not None else {},
+        operational_events=previous_events + [{
+            "event": "runner_start",
+            "recorded_at": now_iso(),
+            "resume": bool(resume),
+        }],
     )
     if source_meta:
         manifest.fictional_notice = (
@@ -475,6 +502,7 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
         manifest.notes.append("data_source=" + json.dumps(source_meta, ensure_ascii=False, sort_keys=True))
     for note in cfg.get("notes", []) or []:
         manifest.notes.append(str(note))
+    _save_manifest_pair(manifest, out_dir)
 
     def consume_detector_events(split: str, dialogue_id: str, condition: str, attempt: int) -> dict:
         """실행기에서 탐지기 telemetry와 fallback 오류를 한 번에 소비한다."""
@@ -502,6 +530,21 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
                         "failure_reason": event.get("failure_reason"),
                         "empty_kind": event.get("empty_kind"),
                         "duration_s": event.get("duration_s"),
+                        "request_sha256": event.get("request_sha256"),
+                        "response_sha256": event.get("response_sha256"),
+                        "request_options": event.get("request_options"),
+                        "request_format": event.get("request_format"),
+                        "request_think": event.get("request_think"),
+                        "request_keep_alive": event.get("request_keep_alive"),
+                        "timed_out": bool(event.get("timed_out", False)),
+                        "retry": attempt > 0,
+                        "retry_index": attempt,
+                        "thinking_response": bool(event.get("thinking_response", False)),
+                        "input_tokens": event.get("input_tokens"),
+                        "prompt_eval_duration_s": event.get("prompt_eval_duration_s"),
+                        "eval_tokens": event.get("eval_tokens"),
+                        "eval_duration_s": event.get("eval_duration_s"),
+                        "total_duration_s": event.get("total_duration_s"),
                         "located_candidates": event.get("located_candidates", 0),
                         "unlocated_candidates": event.get("unlocated_candidates", 0),
                     }, ensure_ascii=False) + "\n")
@@ -772,7 +815,8 @@ def run_experiment(config_path: str | Path, out_override: str | None = None, run
         }
         for name in artifact_names
     }
-    manifest.save(out_dir / "manifest.json")
+    manifest.run_status = "completed"
+    _save_manifest_pair(manifest, out_dir)
     return out_dir
 
 

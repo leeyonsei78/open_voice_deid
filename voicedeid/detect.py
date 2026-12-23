@@ -15,8 +15,10 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -211,7 +213,11 @@ class DeidTargetDetector:
         self.llm = OllamaDetector(
             **{
                 k: llm_cfg[k]
-                for k in ("model", "host", "think", "num_ctx", "num_predict", "timeout_s")
+                for k in (
+                    "model", "host", "think", "num_ctx", "num_predict",
+                    "draft_num_predict", "temperature", "top_p", "seed",
+                    "keep_alive", "timeout_s",
+                )
                 if k in llm_cfg
             }
         ) if llm_cfg.get("enabled") else None
@@ -487,6 +493,11 @@ class OllamaDetector:
         think: bool = False,
         num_ctx: int | None = None,
         num_predict: int | None = None,
+        draft_num_predict: int | None = None,
+        temperature: float | None = None,
+        top_p: float | None = None,
+        seed: int | None = None,
+        keep_alive: int | float | str | None = None,
         timeout_s: int = 60,
         http_post: Callable[[str, bytes, float], bytes] | None = None,
         http_get: Callable[[str, float], bytes] | None = None,
@@ -496,6 +507,13 @@ class OllamaDetector:
         self.think = bool(think)
         self.num_ctx = int(num_ctx) if num_ctx is not None else None
         self.num_predict = int(num_predict) if num_predict is not None else None
+        self.draft_num_predict = (
+            int(draft_num_predict) if draft_num_predict is not None else None
+        )
+        self.temperature = float(temperature) if temperature is not None else None
+        self.top_p = float(top_p) if top_p is not None else None
+        self.seed = int(seed) if seed is not None else None
+        self.keep_alive = keep_alive
         self.timeout_s = timeout_s
         self.http_post = http_post
         self.http_get = http_get
@@ -512,6 +530,11 @@ class OllamaDetector:
             "think": self.think,
             "num_ctx": self.num_ctx,
             "num_predict": self.num_predict,
+            "draft_num_predict": self.draft_num_predict,
+            "temperature": self.temperature,
+            "top_p": self.top_p,
+            "seed": self.seed,
+            "keep_alive": self.keep_alive,
             "timeout_s": self.timeout_s,
         }
         metadata = self._fetch_model_metadata()
@@ -617,6 +640,35 @@ class OllamaDetector:
         self._model_metadata = metadata
         return dict(metadata)
 
+    def _request_options(self) -> dict:
+        options = {}
+        for name, value in (
+            ("num_ctx", self.num_ctx),
+            ("num_predict", self.num_predict),
+            ("draft_num_predict", self.draft_num_predict),
+            ("temperature", self.temperature),
+            ("top_p", self.top_p),
+            ("seed", self.seed),
+        ):
+            if value is not None:
+                options[name] = value
+        return options
+
+    def request_spec(self) -> dict:
+        """실제 /api/generate 요청에서 고정되는 필드를 그대로 반환한다."""
+        spec = {
+            "endpoint": f"{self.host}/api/generate",
+            "model": self.model,
+            "stream": False,
+            # Qwen4의 thinking 제어용 Ollama API 필드는 think이다.
+            "think": self.think,
+            "options": self._request_options(),
+            "format": _LLM_RESPONSE_SCHEMA,
+        }
+        if self.keep_alive is not None:
+            spec["keep_alive"] = self.keep_alive
+        return spec
+
     def pop_call_stats(self) -> list[dict]:
         stats = list(self._call_stats)
         self._call_stats.clear()
@@ -632,27 +684,37 @@ class OllamaDetector:
             "located_candidates": 0,
             "empty_response": False,
             "unlocated_candidates": 0,
+            "request_sha256": None,
+            "response_sha256": None,
+            "request_options": self._request_options(),
+            "request_format": _LLM_RESPONSE_SCHEMA,
+            "request_think": self.think,
+            "request_keep_alive": self.keep_alive,
+            "timed_out": False,
+            "thinking_response": False,
+            "input_tokens": None,
+            "prompt_eval_duration_s": None,
+            "eval_tokens": None,
+            "eval_duration_s": None,
+            "total_duration_s": None,
         }
         prompt = _LLM_PROMPT.format(text=asr.text)
         try:
-            options = {}
-            if self.num_ctx is not None:
-                options["num_ctx"] = self.num_ctx
-            if self.num_predict is not None:
-                options["num_predict"] = self.num_predict
             request_body = {
-                "model": self.model,
-                "prompt": prompt,
-                "stream": False,
-                "format": _LLM_RESPONSE_SCHEMA,
-                "think": self.think,
+                key: value for key, value in self.request_spec().items()
+                if key != "endpoint"
             }
-            if options:
-                request_body["options"] = options
+            request_body["prompt"] = prompt
             body = json.dumps(request_body, ensure_ascii=False).encode("utf-8")
+            stat["request_sha256"] = hashlib.sha256(body).hexdigest()
             try:
                 if self.http_post is not None:
                     raw_response = self.http_post(f"{self.host}/api/generate", body, self.timeout_s)
+                    raw_bytes = (
+                        raw_response.encode("utf-8")
+                        if isinstance(raw_response, str) else raw_response
+                    )
+                    stat["response_sha256"] = hashlib.sha256(raw_bytes).hexdigest()
                     payload = json.loads(
                         raw_response.decode("utf-8") if isinstance(raw_response, bytes) else raw_response
                     )
@@ -662,14 +724,41 @@ class OllamaDetector:
                         headers={"Content-Type": "application/json"},
                     )
                     with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
-                        payload = json.loads(resp.read().decode("utf-8"))
+                        raw_response = resp.read()
+                        stat["response_sha256"] = hashlib.sha256(raw_response).hexdigest()
+                        payload = json.loads(raw_response.decode("utf-8"))
             except (urllib.error.URLError, TimeoutError, OSError) as e:
+                reason = getattr(e, "reason", None)
+                stat["timed_out"] = bool(
+                    isinstance(e, (TimeoutError, socket.timeout))
+                    or isinstance(reason, (TimeoutError, socket.timeout))
+                    or "timed out" in str(e).lower()
+                )
                 raise DetectorBackendError(
                     f"Ollama 호출 실패 ({self.host}, model={self.model}): {e}"
                 ) from e
             if not isinstance(payload, dict):
                 raise DetectorBackendError("Ollama 응답이 JSON object가 아닙니다")
             response_text = payload.get("response", "")
+            stat["input_tokens"] = payload.get("prompt_eval_count")
+            prompt_eval_ns = payload.get("prompt_eval_duration")
+            eval_ns = payload.get("eval_duration")
+            total_ns = payload.get("total_duration")
+            if prompt_eval_ns is not None:
+                stat["prompt_eval_duration_s"] = round(float(prompt_eval_ns) / 1e9, 6)
+            if eval_ns is not None:
+                stat["eval_duration_s"] = round(float(eval_ns) / 1e9, 6)
+            if total_ns is not None:
+                stat["total_duration_s"] = round(float(total_ns) / 1e9, 6)
+            stat["eval_tokens"] = payload.get("eval_count")
+            thinking = payload.get("thinking")
+            stat["thinking_response"] = bool(
+                (isinstance(thinking, str) and thinking.strip())
+                or (
+                    isinstance(response_text, str)
+                    and bool(re.search(r"<(?:think|thinking)>", response_text, re.IGNORECASE))
+                )
+            )
             if isinstance(response_text, str):
                 stat["response_preview"] = response_text[:500]
             if not isinstance(response_text, str) or not response_text.strip():

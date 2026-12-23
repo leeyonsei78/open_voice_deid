@@ -131,6 +131,34 @@ def test_ollama_request_options_and_call_telemetry():
     assert stats[0]["response_preview"] == '{"items": [{"text": "홍길동", "category": "personal_info"}, {"text": "없는 후보", "category": "personal_info"}]}'
     assert stats[0]["empty_kind"] is None
     assert stats[0]["duration_s"] >= 0
+    assert stats[0]["request_sha256"]
+    assert stats[0]["response_sha256"]
+    assert stats[0]["timed_out"] is False
+    assert stats[0]["thinking_response"] is False
+
+
+def test_ollama_draft_num_predict_zero_is_sent_as_an_option():
+    captured = {}
+
+    def post(url, body, timeout):
+        captured.update(url=url, body=json.loads(body), timeout=timeout)
+        return json.dumps({
+            "response": json.dumps({"items": []}),
+        }).encode("utf-8")
+
+    detector = OllamaDetector(
+        think=False,
+        num_ctx=8192,
+        num_predict=2048,
+        draft_num_predict=0,
+        http_post=post,
+    )
+    detector.llm_candidates(_asr("개인정보가 없습니다"))
+
+    assert captured["body"]["think"] is False
+    assert captured["body"]["options"]["num_ctx"] == 8192
+    assert captured["body"]["options"]["num_predict"] == 2048
+    assert captured["body"]["options"]["draft_num_predict"] == 0
 
 
 def test_ollama_whitespace_insensitive_candidate_mapping():
@@ -189,6 +217,11 @@ def test_deid_detector_passes_llm_options():
             "think": False,
             "num_ctx": 8192,
             "num_predict": 2048,
+            "draft_num_predict": 0,
+            "temperature": 0,
+            "top_p": 1,
+            "seed": 20261218,
+            "keep_alive": -1,
             "timeout_s": 300,
         },
     })
@@ -196,6 +229,11 @@ def test_deid_detector_passes_llm_options():
     assert detector.llm.think is False
     assert detector.llm.num_ctx == 8192
     assert detector.llm.num_predict == 2048
+    assert detector.llm.draft_num_predict == 0
+    assert detector.llm.temperature == 0
+    assert detector.llm.top_p == 1
+    assert detector.llm.seed == 20261218
+    assert detector.llm.keep_alive == -1
     assert detector.llm.timeout_s == 300
 
 

@@ -1,0 +1,103 @@
+# 본 실행 보조 실험: main_cpu_llm.yaml과 탐지 LLM만 다르다.
+# main-protocol-v1(8cb37a9)의 데이터·seed·조건·평가 계산은 유지한다.
+
+run_name: main_cpu_v1
+project: voice-deid-pilot
+seed: 20261218
+runs_dir: runs
+
+data:
+  n_train: 30
+  n_test: 24
+
+audio:
+  sample_rate: 16000
+  turn_gap_s: 0.35
+
+tts:
+  backend: edge_tts
+  cache_dir: cache/tts
+  rate: "+0%"
+  pitch: "+0Hz"
+
+asr:
+  pipeline:
+    backend: faster_whisper
+    name: pipeline
+    model: small
+    device: cpu
+    compute_type: int8
+    beam_size: 5
+    vad_filter: true
+    language: ko
+    revision: hf-main
+  eval:
+    backend: faster_whisper
+    name: eval
+    model: large-v3-turbo
+    device: cpu
+    compute_type: int8
+    beam_size: 5
+    vad_filter: false
+    language: ko
+    revision: hf-main
+
+detection:
+  base_margin_s: 0.12
+  low_conf_threshold: 0.60
+  low_conf_extra_margin_s: 0.08
+  min_digits: 8
+  trigger_window_chars: 30
+  llm:
+    enabled: true
+    model: qwen4:latest
+    host: http://localhost:11434
+    # Ollama API의 qwen4 thinking 비활성화 옵션.
+    think: false
+    num_ctx: 8192
+    num_predict: 2048
+    # 파일럿과 본실행에서 실제 API 옵션을 고정해 재현성을 확보한다.
+    temperature: 0.0
+    top_p: 1.0
+    seed: 20261218
+    # qwen4:latest의 MTP draft 초안을 사용하지 않는다.
+    draft_num_predict: 0
+    keep_alive: -1
+    timeout_s: 300
+
+redaction:
+  method: silence
+  fade_ms: 5
+  merge_gap_s: 0.02
+  length_normalization:
+    enabled: true
+    duration_s: 1.5
+
+vc:
+  backend: mcadams
+  alpha: 0.90
+  lpc_order: 16
+  frame_len: 512
+  hop_len: 128
+  per_utterance_jitter: 0.08
+  alpha_min: 0.55
+  alpha_max: 0.97
+  segment_by_turn: true
+
+conditions: [A, B, C, D1, D2, S, D1_LN, S_LN]
+
+embedding:
+  backend: ecapa
+  source: speechbrain/spkrec-ecapa-voxceleb
+  savedir: cache/ecapa
+  device: cpu
+
+scoring:
+  bootstrap_n: 1000
+  eer_bootstrap_n: 400
+  ci: 0.95
+  s1_attack_modes: [ignorant, lazy_informed, semi_informed]
+  s1_max_diff_pairs: 3000
+  semi_max_dim: 32
+
+max_retries: 1

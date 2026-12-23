@@ -282,6 +282,9 @@ class RunManifest:
     actual_data: dict[str, Any] = field(default_factory=dict)
     artifacts: dict[str, dict[str, Any]] = field(default_factory=dict)
     llm_stats: dict[str, Any] = field(default_factory=dict)
+    llm_request: dict[str, Any] = field(default_factory=dict)
+    run_status: str = "running"
+    operational_events: list[dict[str, Any]] = field(default_factory=list)
     fictional_notice: str = "모든 대본·음성·개인정보 값은 100% 허구(합성)이며 실제 상담 음성·실제 개인정보를 포함하지 않는다."
 
     def to_dict(self) -> dict:
@@ -301,6 +304,9 @@ class RunManifest:
             "actual_data": self.actual_data,
             "artifacts": self.artifacts,
             "llm_stats": self.llm_stats,
+            "llm_request": self.llm_request,
+            "run_status": self.run_status,
+            "operational_events": self.operational_events,
             "fictional_notice": self.fictional_notice,
         }
 

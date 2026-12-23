@@ -149,3 +149,80 @@ $targets | ForEach-Object {
 } | Set-Content -Encoding utf8 (Join-Path $run "SHA256SUMS.txt")
 ```
 
+## 8. 본실행 검증·비교 결과
+
+이 절은 `scripts/analyze_qwen4_comparison.py`의 출력 `runs/qwen4_analysis/qwen4_comparison.json`에서 자동 생성했다. 입력 `runs/`는 읽기 전용으로 사용했다.
+
+### 검증·증적
+
+- 세 run의 raw 행: `{'rule': 432, 'gemma': 432, 'qwen4': 432}`; 각 비교 조건은 test `24 dialogs × 314 targets`로 일치했다.
+- `python -m voicedeid.verify --run-dir runs/main_cpu_llm_qwen4_v1 --json`: `ok=true`, `errors=[]`, `records=432`.
+- `scripts/recompute_metrics.py` 재계산: `metrics.csv`, `comparisons.csv` 일치.
+- qwen4 console 검산: `432`개 출력 행, raw와 L1/R1/O1/U1 불일치 0건.
+- qwen4 manifest: commit `7640dae`, `dirty=False`, `tracked_dirty=False`, model digest `2590105c1e3ff8b0af8a47323af2ad954b1d4d547ff93b56ec765f9967d397cd`, blob SHA-256 `DAEA797EE6A0390BB39E5326CC8655400D2ADAFF038A9EF663991723546AF1F5`.
+- 실제 요청 고정값: `think=False`, `num_ctx=8192`, `draft_num_predict=0`.
+- 실행 전 AC standby/hibernate은 `0/0`으로 기록되었고 동일 값으로 복구했다. `SHA256SUMS.txt`는 raw, llm_calls, run_manifest, monitor, env 파일에 대해 생성·재검증했다.
+
+### 호출·실행 요약
+
+| 항목 | 값 |
+|---|---:|
+| LLM 호출 | 216 |
+| 실패 / 재시도 / timeout | 0 / 0 / 0 |
+| thinking 출력 | 0건 |
+| 빈 응답 본문 / 빈 items | 0 / 0 |
+| 호출 시간 평균 / 중앙값 / 최대 | 9.5136 / 9.5162 / 13.5637초 |
+| 입력 토큰 합계 / prompt eval 시간 합계 | 114513 / 256.1612초 |
+| runner 시작 | `2026-12-23T19:26:58+09:00` |
+| runner 종료(기록 elapsed 기준) | `2026-12-24T01:31:31.380000+09:00` |
+| 전체 실행 시간 | 21873.38초 |
+| watcher 재시작 | 0회 |
+
+### 5a. test 지표 비교
+
+| 조건 | Rule L1 / O1 / U1 | Gemma L1 / O1 / U1 | Qwen4 L1 / O1 / U1 |
+|---|---:|---:|---:|
+| C | 0.2038 / 0.0595 / 0.1882 | 0.0701 / 0.0797 / 0.2126 | 0.0924 / 0.0744 / 0.1971 |
+| D1 | 0.1975 / 0.0595 / 0.1972 | 0.0796 / 0.0803 / 0.2267 | 0.0892 / 0.0744 / 0.2108 |
+| D2 | 0.2102 / 0.0612 / 0.1887 | 0.1019 / 0.0754 / 0.2108 | 0.1019 / 0.0738 / 0.2036 |
+| D1_LN | 0.1911 / 0.0696 / 0.2224 | 0.0732 / 0.0877 / 0.2356 | 0.0860 / 0.0831 / 0.2301 |
+
+### 5b. L1 paired bootstrap
+
+대화 단위 `n=1000`, `seed=13`, percentile 95% CI다. 차이는 왼쪽 run − 오른쪽 run이다.
+
+| 조건 | qwen4−규칙 | qwen4−gemma | gemma−규칙 |
+|---|---:|---:|---:|
+| C | -0.1044 [-0.1403, -0.0684] | 0.0259 [0.0027, 0.0495] | -0.1304 [-0.1653, -0.0951] |
+| D1 | -0.0995 [-0.1404, -0.0564] | 0.0155 [-0.0121, 0.0440] | -0.1150 [-0.1489, -0.0786] |
+| D2 | -0.1034 [-0.1315, -0.0763] | 0.0035 [-0.0191, 0.0247] | -0.1070 [-0.1482, -0.0698] |
+| D1_LN | -0.0968 [-0.1293, -0.0631] | 0.0147 [-0.0105, 0.0407] | -0.1115 [-0.1439, -0.0750] |
+
+기존 기록의 C `gemma−규칙` 값은 `-0.1304 [-0.1653, -0.0951]`로 재현되어 이전 기록 `-0.130 [-0.165,-0.095]`와 반올림 수준에서 일치한다.
+
+### 5c. 탐지 hit 비교
+
+동일한 1,256개(test 24 dialogs × 314 targets × 4 conditions)를 R1의 50% 시간 덮음 기준으로 비교했다. 각 행은 qwen4/Gemma의 hit·miss 네 paired cell로 분할된다.
+
+| 범주 | qwen4 hit·Gemma miss | qwen4 miss·Gemma hit | 둘 다 hit | 둘 다 miss | 합계 |
+|---|---:|---:|---:|---:|---:|
+| 개인신용정보 | 0 | 28 | 355 | 25 | 408 |
+| 병력정보 | 11 | 10 | 249 | 10 | 280 |
+| 개인정보 | 4 | 0 | 418 | 50 | 472 |
+| 고유식별정보 | 2 | 0 | 94 | 0 | 96 |
+
+### 6. C 누출 원인
+
+기존 `analyze_leak_causes.py`와 같은 5분류·coverage 기준으로 test C의 저장 raw를 분류했다.
+
+| run | STT 오인식 | STT 정답·탐지 누락 | 시각 어긋남 | 일부만 지움 | 평가 STT 복원 | 합계 |
+|---|---:|---:|---:|---:|---:|---:|
+| gemma | 9 | 13 | 0 | 0 | 0 | 22 |
+| qwen4 | 10 | 19 | 0 | 0 | 0 | 29 |
+
+### S 조건 특이사항
+
+Qwen4 S는 `1/314` 누출이며, 세부 raw 증적은 `[{'dialogue_id': 'test_loan_v2_p0_022', 'item_id': 'test_loan_v2_p0_022_g09', 'leak_type': 'partial', 'restored_digits': '1000', 'matched_len': 3, 'coverage_ratio': 1.0, 'local_hyp_text': '보험료는 1 ,000원씩 납입되고 있어요.', 'cause': 'other'}]`이다. `restored_digits=1000`, `leak_type=partial`, `coverage_ratio=1.000000`이므로, 기존과 같은 평가 STT의 `1,000원` 부분 복원 원인이다.
+
+Qwen4 C 누출은 Gemma C의 22건보다 7건 많고, 원인 분류는 위 표와 같이 STT 오인식·탐지 누락으로 구성된다. 이 비교는 저장 결과에 대한 사후·탐색 분석이며 새 LLM 호출이나 기존 run 수정은 하지 않았다.
+

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import difflib
 import json
 import math
 import os
@@ -34,6 +35,7 @@ if str(ROOT) not in sys.path:
 
 from voicedeid.asr import build_asr_backend  # noqa: E402
 from voicedeid.conditions import _interval_seed  # noqa: E402
+from voicedeid.metrics import judge_leak  # noqa: E402
 from voicedeid.redact import redact_audio  # noqa: E402
 from voicedeid.schema import RedactionInterval  # noqa: E402
 from voicedeid.scripts_gen import generate_split  # noqa: E402
@@ -490,6 +492,9 @@ def _verify_first(
     pack_dialogue_dir: Path,
     record: dict[str, Any],
     config: dict[str, Any],
+    dialogue: Any,
+    memory_audio: np.ndarray,
+    memory_sr: int,
 ) -> str:
     eval_cfg = dict((config.get("asr") or {}).get("eval") or {})
     if (
@@ -501,24 +506,148 @@ def _verify_first(
             "eval ASR 설정이 large-v3-turbo/int8가 아닙니다: "
             f"{eval_cfg!r}"
         )
-    audio, sr = read_wav(pack_dialogue_dir / "C_llm.wav")
     backend = build_asr_backend(eval_cfg, ROOT, name="review_eval")
     try:
-        actual = backend.transcribe(audio, sr).text
+        memory_text = backend.transcribe(memory_audio, memory_sr).text
     except Exception as exc:
         raise ReviewPackError(
-            f"C_llm.wav eval ASR 실행 실패: {type(exc).__name__}: {exc}"
+            f"메모리 float32 C_llm eval ASR 실행 실패: {type(exc).__name__}: {exc}"
         ) from exc
     expected = str(record.get("eval_asr_text") or "")
-    if actual != expected:
-        raise ReproductionMismatch(
-            "C_llm.wav 재생성 검증 중단: eval ASR 전사가 일치하지 않습니다. "
-            f"dialogue={record.get('dialogue_id')}, expected={expected!r}, actual={actual!r}. "
-            "현재 WAV는 기존 write_wav의 int16 직렬화 결과이므로, 원본 raw 전사가 "
-            "float32 오디오에서 얻어졌다면 WAV 양자화가 즉시 확인할 차이 원인입니다. "
-            "그 밖에는 TTS 캐시·redaction 설정·seed·raw intervals 불일치를 확인해야 합니다."
+    if memory_text != expected:
+        (pack_dialogue_dir.parent / "verification.md").write_text(
+            "\n".join(
+                [
+                    "# C_llm.wav 재생성 검증",
+                    "",
+                    "## 확인 1 — 메모리 float32 재생성 일치",
+                    "",
+                    "**실패**: raw.jsonl의 `eval_asr_text`와 글자 그대로 다릅니다.",
+                    "",
+                    "### raw.jsonl 전사",
+                    "```text",
+                    expected,
+                    "```",
+                    "",
+                    "### 메모리 float32 eval ASR 전사",
+                    "```text",
+                    memory_text,
+                    "```",
+                    "",
+                    "확인 2는 확인 1 실패로 실행하지 않았습니다.",
+                    "",
+                ]
+            ),
+            encoding="utf-8",
         )
-    return "일치"
+        raise ReproductionMismatch(
+            "메모리 float32 C_llm 재생성 검증 중단: eval ASR 전사가 일치하지 않습니다. "
+            f"dialogue={record.get('dialogue_id')}, raw={expected!r}, "
+            f"regenerated={memory_text!r}"
+        )
+
+    try:
+        file_audio, file_sr = read_wav(pack_dialogue_dir / "C_llm.wav")
+        file_asr = backend.transcribe(file_audio, file_sr)
+        file_text = file_asr.text
+    except Exception as exc:
+        raise ReviewPackError(
+            f"C_llm.wav 파일 확인용 eval ASR 실행 실패: {type(exc).__name__}: {exc}"
+        ) from exc
+
+    raw_types: dict[str, str] = {}
+    for leak in record.get("leaks") or []:
+        item_id = str(leak.get("item_id", ""))
+        if not item_id or item_id in raw_types:
+            raise ReviewPackError(
+                f"{record.get('dialogue_id')}: raw.jsonl leaks에 중복/빈 item_id가 있습니다."
+            )
+        raw_types[item_id] = str(leak.get("leak_type", ""))
+    recomputed_types = {
+        gold.item_id: judge_leak(gold, file_asr).leak_type
+        for gold in dialogue.gold
+    }
+    leak_mismatches = [
+        {
+            "item_id": item_id,
+            "raw": raw_types.get(item_id, "<missing>"),
+            "recomputed": recomputed_types.get(item_id, "<missing>"),
+        }
+        for item_id in sorted(set(raw_types) | set(recomputed_types))
+        if raw_types.get(item_id, "<missing>") != recomputed_types.get(item_id, "<missing>")
+    ]
+
+    text_match = file_text == expected
+    diff = "".join(
+        difflib.unified_diff(
+            [line + "\n" for line in expected.splitlines()],
+            [line + "\n" for line in file_text.splitlines()],
+            fromfile="raw.jsonl eval_asr_text",
+            tofile="C_llm.wav eval ASR",
+        )
+    )
+    leak_result = "일치" if not leak_mismatches else "불일치"
+    file_result = "일치" if text_match else "전사 불일치(계속 진행)"
+    report_lines = [
+        "# C_llm.wav 재생성 검증",
+        "",
+        "## 확인 1 — 메모리 float32 재생성 일치",
+        "",
+        "**일치**: WAV로 쓰기 전 메모리의 float32 C_llm 음성을 eval ASR로 "
+        "받아 적은 결과가 raw.jsonl과 글자 그대로 같습니다.",
+        "",
+        "### raw.jsonl 전사",
+        "```text",
+        expected,
+        "```",
+        "",
+        "### 메모리 float32 eval ASR 전사",
+        "```text",
+        memory_text,
+        "```",
+        "",
+        "## 확인 2 — 저장 WAV 파일 확인",
+        "",
+        f"- 파일 전사: **{file_result}**",
+        f"- gold별 leak_type 재계산: **{leak_result}**",
+        "",
+        "### raw.jsonl 전사",
+        "```text",
+        expected,
+        "```",
+        "",
+        "### C_llm.wav eval ASR 전사",
+        "```text",
+        file_text,
+        "```",
+        "",
+        "### 두 전사의 unified diff",
+        "```diff",
+        diff or "(차이 없음)",
+        "```",
+        "",
+        "### gold별 leak_type 비교",
+        "```text",
+        json.dumps(
+            leak_mismatches or [{"status": "all matched"}],
+            ensure_ascii=False,
+            indent=2,
+        ),
+        "```",
+        "",
+    ]
+    (pack_dialogue_dir.parent / "verification.md").write_text(
+        "\n".join(report_lines),
+        encoding="utf-8",
+    )
+    if leak_mismatches:
+        raise ReproductionMismatch(
+            "C_llm.wav 파일 확인에서 gold별 leak_type가 raw.jsonl과 다릅니다. "
+            f"dialogue={record.get('dialogue_id')}, mismatches={leak_mismatches!r}"
+        )
+    if text_match:
+        return "확인 1 일치; 확인 2 전사·leak_type 일치"
+    return "확인 1 일치; 확인 2 전사 불일치(누출 판정 일치)"
 
 
 def export_review_pack(
@@ -600,9 +729,10 @@ def export_review_pack(
                 _replay_audio(base, sr, dialogue, "C", rule_c, rule.config, rule.seed),
                 sr,
             )
+            c_llm_audio = _replay_audio(base, sr, dialogue, "C", llm_c, llm.config, llm.seed)
             write_wav(
                 dialogue_dir / "C_llm.wav",
-                _replay_audio(base, sr, dialogue, "C", llm_c, llm.config, llm.seed),
+                c_llm_audio,
                 sr,
             )
             write_wav(
@@ -612,7 +742,14 @@ def export_review_pack(
             )
 
             if index == 0 and verify_eval:
-                verification = _verify_first(dialogue_dir, llm_c, llm.config)
+                verification = _verify_first(
+                    dialogue_dir,
+                    llm_c,
+                    llm.config,
+                    dialogue,
+                    c_llm_audio,
+                    sr,
+                )
 
             summary[dialogue_id] = {}
             for name, record in selected_records.items():

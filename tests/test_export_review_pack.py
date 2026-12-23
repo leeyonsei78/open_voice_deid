@@ -1,10 +1,16 @@
 import csv
+import importlib
 import json
 from pathlib import Path
 
+import numpy as np
+
 from scripts.export_review_pack import export_review_pack
+from voicedeid.schema import AsrResult
 from voicedeid.scripts_gen import generate_split
-from voicedeid.tts import MockTtsBackend, synthesize_dialogue
+from voicedeid.tts import MockTtsBackend, synthesize_dialogue, write_wav
+
+exporter = importlib.import_module("scripts.export_review_pack")
 
 
 def _config(llm_enabled: bool) -> dict:
@@ -126,3 +132,54 @@ def test_export_review_pack_reads_raw_records_and_marks_script(tmp_path):
     assert rows[0]["llm_C_remaining_chars"] == "3"
     assert summary[dialogue.dialogue_id]["llm_C"]["partial"] == len(dialogue.gold)
     assert synthesized.duration == dialogue.duration
+
+
+def test_verify_first_allows_wav_text_drift_when_leaks_match(tmp_path, monkeypatch):
+    dialogue = generate_split("test", 1, 17)[0]
+    synthesize_dialogue(dialogue, MockTtsBackend())
+    record = _record(
+        dialogue,
+        "C",
+        "raw transcript",
+        "none",
+        {
+            "start": dialogue.gold[0].time_start,
+            "end": dialogue.gold[0].time_end,
+            "method": "silence",
+        },
+    )
+    config = _config(False)
+    config["asr"]["eval"] = {
+        "backend": "faster_whisper",
+        "model": "large-v3-turbo",
+        "compute_type": "int8",
+    }
+    pack_dir = tmp_path / "pack" / dialogue.dialogue_id
+    pack_dir.mkdir(parents=True)
+    write_wav(pack_dir / "C_llm.wav", np.zeros(16000, dtype=np.float32), 16000)
+
+    class FakeEvalAsr:
+        calls = 0
+
+        def transcribe(self, audio, sr):
+            self.calls += 1
+            text = "raw transcript" if self.calls == 1 else "file transcript drift"
+            return AsrResult(text=text, words=[])
+
+    fake = FakeEvalAsr()
+    monkeypatch.setattr(exporter, "build_asr_backend", lambda *args, **kwargs: fake)
+
+    result = exporter._verify_first(
+        pack_dir,
+        record,
+        config,
+        dialogue,
+        np.zeros(16000, dtype=np.float32),
+        16000,
+    )
+
+    assert result == "확인 1 일치; 확인 2 전사 불일치(누출 판정 일치)"
+    assert fake.calls == 2
+    verification = (pack_dir.parent / "verification.md").read_text(encoding="utf-8")
+    assert "전사 불일치(계속 진행)" in verification
+    assert '"status": "all matched"' in verification

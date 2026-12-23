@@ -121,7 +121,22 @@ pip install edge-tts faster-whisper speechbrain torch; python -m voicedeid.run_e
 - GPL 코드(VoicePrivacy 2026 저장소 등)는 복사하지 않았다. 공개 모델/알고리즘만 쓴다.
 - 원격 저장소: `origin` = https://github.com/leeyonsei78/open_voice_deid.git (기본 브랜치 `main`).
 
-## 7. 집 PC OpenCode 로 이어서 작업하기
+## 7. 데이터·코드 접근과 라이선스
+
+- **코드**: MIT License ([`LICENSE`](LICENSE)) — `voicedeid/`, `scripts/`, `tests/`, `configs/`.
+- **합성 데이터·평가 기록**: CC BY 4.0 제안 ([`DATA_LICENSE.md`](DATA_LICENSE.md)). 대본·이름·번호·주소·금액은 100% 허구이며
+  실제 상담 음성·고객 개인정보는 들어 있지 않다. 확정은 저자 확인 후.
+- **합성 대화 재생성**: `python -c "from voicedeid.scripts_gen import generate_split; ..."` 또는 `scripts_gen.py`를
+  seed `20261218`로 실행하면 train 30 + test 24 대화가 그대로 나온다(오디오는 edge-tts로 별도 합성).
+- **Zeroth-Korean**(화자 재식별 축): OpenSLR 40(https://openslr.org/40, CC BY 4.0)에서 받아 `data/zeroth/`에 두며,
+  원음은 이 저장소와 아카이브에 넣지 않는다.
+- **평가 기록 아카이브**: `runs/`는 gitignore 대상이므로, 공개용 zip은 집 PC에서
+  `python scripts/make_archive.py --out dist\open_voice_deid_eval_v1.zip --runs main_cpu_rule_v1 main_cpu_llm_v1 zeroth_s2_a090 zeroth_s2_a080 zeroth_s2_a070`
+  으로 만든다(원음 제외, manifest·metrics·comparisons·raw·embeddings·analysis 포함, SHA-256 고정).
+  공개 범위·게재처·검증 절차: [`docs/CSL_제출_아카이브와_데이터접근.md`](docs/CSL_제출_아카이브와_데이터접근.md).
+- **CSL 투고 패키지**: [`paper/csl/README.md`](paper/csl/README.md) (원고 초안·Highlights·커버레터·선언문·체크리스트).
+
+## 8. 집 PC OpenCode 로 이어서 작업하기
 
 집 PC의 OpenCode 에이전트가 `git pull` 후 바로 읽고 실모델 파일럿·재현성 하드닝·본실험 확장을 수행할 수 있도록 작업 지시문을 [`OPENCODE_PROMPT.md`](OPENCODE_PROMPT.md) 에 두었다.
 

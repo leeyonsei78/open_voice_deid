@@ -23,6 +23,16 @@ runs/_dev*/
 runs/
 *.log
 
+# 공개 아카이브 산출물 (로컬 생성 → Zenodo/OSF/GitHub Release에 첨부, Git에 커밋하지 않음)
+dist/
+
+# 논문 빌드 부산물 (paper/csl 원본은 추적)
+paper/csl/build/
+*.aux
+*.toc
+*.out
+*.synctex.gz
+
 # OS
 .DS_Store
 Thumbs.db

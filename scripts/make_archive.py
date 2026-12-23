@@ -102,9 +102,12 @@ def _archive_readme(runs: list[dict], include_raw: bool, include_embeddings: boo
         )
     lines += [
         "",
-        "Every file's SHA-256 is listed in `SHA256SUMS.txt`. All runs were executed from the",
+        "Every file's SHA-256 is listed in `SHA256SUMS.txt`. The five main protocol runs",
+        "(main_cpu_rule_v1, main_cpu_llm_v1, zeroth_s2_a090/a080/a070) were executed from the",
         "protocol tag `main-protocol-v1` (commit `8cb37a9f99d425b977bfa5b61e352c64c6501b5b`,",
-        "clean working tree). `manifest.json` records the protocol hash, code hash, git commit,",
+        "clean working tree). Alpha-sensitivity runs (zeroth_s2_a060, zeroth_s2_a097), when",
+        "included, were executed on branch `paper/csl-submission` with the same `voicedeid` code",
+        "(`code_hash` unchanged). `manifest.json` records the protocol hash, code hash, git commit,",
         "model provenance (including the Ollama model digest) and artifact hashes.",
         "",
         "## What is NOT here",

@@ -5,7 +5,7 @@
 
 - 포함: manifest.json, config_resolved.json, metrics.csv, comparisons.csv, report.md,
   analysis.md(있으면), raw.jsonl(기본 포함), embeddings.jsonl(기본 포함),
-  llm_calls.jsonl(있으면 비어 있지 않을 때)
+  llm_calls.jsonl(있으면 0바이트여도 포함)
 - 제외: 원음(*.wav), data/, cache/, 모델 가중치
 - 생성물: <out>.zip, <out>.zip.sha256, 아카이브 내 SHA256SUMS.txt·
   archive_manifest.json·README.md·LICENSE·DATA_LICENSE.md
@@ -182,7 +182,11 @@ def make_archive(runs_dir: Path, out_path: Path, run_ids: list[str],
                 warnings.append(f"{run_id}: {DEFAULT_EMBEDDINGS} not included (missing)")
         for name in OPTIONAL:
             p = run_dir / name
-            if p.is_file() and p.stat().st_size > 0:
+            if name == "llm_calls.jsonl":
+                # 규칙 전용 실행은 llm_calls.jsonl을 빈 파일로도 만들고 manifest.artifacts에 남긴다.
+                if p.is_file():
+                    files.append(name)
+            elif p.is_file() and p.stat().st_size > 0:
                 files.append(name)
             elif name == "analysis.md":
                 warnings.append(f"{run_id}: analysis.md not found — run scripts/make_analysis_report.py first")

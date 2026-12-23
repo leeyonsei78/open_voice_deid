@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -42,6 +44,31 @@ def test_make_archive_pilot_run(tmp_path):
         for line in zf.read("SHA256SUMS.txt").decode("utf-8").splitlines():
             digest, path = line.split("  ", 1)
             assert hashlib.sha256(zf.read(path)).hexdigest() == digest
+
+
+def test_make_archive_includes_empty_llm_calls(tmp_path):
+    mod = _load_module()
+    src = ROOT / "runs" / "pilot_cpu_limit6_v1"
+    run_dir = tmp_path / "runs" / "pilot_cpu_limit6_v1"
+    run_dir.mkdir(parents=True)
+    for name in ("manifest.json", "config_resolved.json", "metrics.csv",
+                 "comparisons.csv", "report.md", "raw.jsonl"):
+        shutil.copyfile(src / name, run_dir / name)
+    (run_dir / "llm_calls.jsonl").write_bytes(b"")
+
+    out = tmp_path / "archive.zip"
+    result = mod.make_archive(
+        tmp_path / "runs", out, ["pilot_cpu_limit6_v1"],
+        include_raw=True, include_embeddings=False, strict=False,
+    )
+    assert out.is_file()
+    with zipfile.ZipFile(out) as zf:
+        names = set(zf.namelist())
+        assert "pilot_cpu_limit6_v1/llm_calls.jsonl" in names
+        assert zf.read("pilot_cpu_limit6_v1/llm_calls.jsonl") == b""
+        archive_manifest = json.loads(zf.read("archive_manifest.json").decode("utf-8"))
+    assert result["runs"] == ["pilot_cpu_limit6_v1"]
+    assert "llm_calls.jsonl" in archive_manifest["runs"][0]["files"]
 
 
 def test_make_archive_missing_run_raises(tmp_path):

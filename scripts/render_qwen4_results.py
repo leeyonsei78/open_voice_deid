@@ -44,9 +44,16 @@ def render(data: dict) -> str:
         f"- 실제 요청 고정값: `think={data['qwen4_manifest_checks']['think']}`, "
         f"`num_ctx={data['qwen4_manifest_checks']['num_ctx']}`, "
         f"`draft_num_predict={data['qwen4_manifest_checks']['draft_num_predict']}`.",
-        "- 실행 전 AC standby/hibernate은 `0/0`으로 기록되었고 동일 값으로 "
-        "복구했다. `SHA256SUMS.txt`는 raw, llm_calls, run_manifest, monitor, "
-        "env 파일에 대해 생성·재검증했다.",
+        "- 전원 복구: `env/power_standby_before.txt`와 "
+        "`env/power_hibernate_before.txt`의 원래 AC 값은 각각 "
+        "`0x00000000`/`0x00000000`이었고, after 파일도 동일하다. 실제 실행한 "
+        "명령은 `powercfg /change standby-timeout-ac 0` 및 "
+        "`powercfg /change hibernate-timeout-ac 0`이다. 현재 "
+        "`powercfg /q SCHEME_CURRENT SUB_SLEEP STANDBYIDLE`은 AC "
+        "`0x00000000`(DC `0x00000258`), `HIBERNATEIDLE`은 AC "
+        "`0x00000000`(DC `0x00000000`)이다.",
+        "- `SHA256SUMS.txt`는 raw, llm_calls, run_manifest, monitor, env "
+        "파일에 대해 생성·재검증했다.",
         "",
         "### 호출·실행 요약",
         "",
@@ -109,10 +116,10 @@ def render(data: dict) -> str:
         "### 5c. 탐지 hit 비교",
         "",
         "동일한 1,256개(test 24 dialogs × 314 targets × 4 conditions)를 "
-        "R1의 50% 시간 덮음 기준으로 비교했다. 각 행은 qwen4/Gemma의 "
-        "hit·miss 네 paired cell로 분할된다.",
+        "R1의 50% 시간 덮음 기준으로 비교했다. `qwen4만 놓침`은 "
+        "qwen4 miss·Gemma hit, `Gemma만 놓침`은 qwen4 hit·Gemma miss이다.",
         "",
-        "| 범주 | qwen4 hit·Gemma miss | qwen4 miss·Gemma hit | 둘 다 hit | 둘 다 miss | 합계 |",
+        "| 범주 | qwen4만 놓침 | Gemma만 놓침 | 둘 다 놓침 | 둘 다 hit | 합계 |",
         "|---|---:|---:|---:|---:|---:|",
     ]
     category_names = {
@@ -124,9 +131,9 @@ def render(data: dict) -> str:
     for category, name in category_names.items():
         row = data["detection_comparison"][category]
         lines.append(
-            f"| {name} | {row['qwen_additional_gemma_miss']} | "
-            f"{row['qwen_only_miss']} | {row['both_hit']} | "
-            f"{row['both_miss']} | {row['total']} |"
+            f"| {name} | {row['qwen_only_miss']} | "
+            f"{row['gemma_only_miss']} | {row['both_miss']} | "
+            f"{row['both_hit']} | {row['total']} |"
         )
     lines += [
         "",

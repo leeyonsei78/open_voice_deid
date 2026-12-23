@@ -161,7 +161,8 @@ $targets | ForEach-Object {
 - qwen4 console 검산: `432`개 출력 행, raw와 L1/R1/O1/U1 불일치 0건.
 - qwen4 manifest: commit `7640dae`, `dirty=False`, `tracked_dirty=False`, model digest `2590105c1e3ff8b0af8a47323af2ad954b1d4d547ff93b56ec765f9967d397cd`, blob SHA-256 `DAEA797EE6A0390BB39E5326CC8655400D2ADAFF038A9EF663991723546AF1F5`.
 - 실제 요청 고정값: `think=False`, `num_ctx=8192`, `draft_num_predict=0`.
-- 실행 전 AC standby/hibernate은 `0/0`으로 기록되었고 동일 값으로 복구했다. `SHA256SUMS.txt`는 raw, llm_calls, run_manifest, monitor, env 파일에 대해 생성·재검증했다.
+- 전원 복구: `env/power_standby_before.txt`와 `env/power_hibernate_before.txt`의 원래 AC 값은 각각 `0x00000000`/`0x00000000`이었고, after 파일도 동일하다. 실제 실행한 명령은 `powercfg /change standby-timeout-ac 0` 및 `powercfg /change hibernate-timeout-ac 0`이다. 현재 `powercfg /q SCHEME_CURRENT SUB_SLEEP STANDBYIDLE`은 AC `0x00000000`(DC `0x00000258`), `HIBERNATEIDLE`은 AC `0x00000000`(DC `0x00000000`)이다.
+- `SHA256SUMS.txt`는 raw, llm_calls, run_manifest, monitor, env 파일에 대해 생성·재검증했다.
 
 ### 호출·실행 요약
 
@@ -202,14 +203,14 @@ $targets | ForEach-Object {
 
 ### 5c. 탐지 hit 비교
 
-동일한 1,256개(test 24 dialogs × 314 targets × 4 conditions)를 R1의 50% 시간 덮음 기준으로 비교했다. 각 행은 qwen4/Gemma의 hit·miss 네 paired cell로 분할된다.
+동일한 1,256개(test 24 dialogs × 314 targets × 4 conditions)를 R1의 50% 시간 덮음 기준으로 비교했다. `qwen4만 놓침`은 qwen4 miss·Gemma hit, `Gemma만 놓침`은 qwen4 hit·Gemma miss이다.
 
-| 범주 | qwen4 hit·Gemma miss | qwen4 miss·Gemma hit | 둘 다 hit | 둘 다 miss | 합계 |
+| 범주 | qwen4만 놓침 | Gemma만 놓침 | 둘 다 놓침 | 둘 다 hit | 합계 |
 |---|---:|---:|---:|---:|---:|
-| 개인신용정보 | 0 | 28 | 355 | 25 | 408 |
-| 병력정보 | 11 | 10 | 249 | 10 | 280 |
-| 개인정보 | 4 | 0 | 418 | 50 | 472 |
-| 고유식별정보 | 2 | 0 | 94 | 0 | 96 |
+| 개인신용정보 | 28 | 0 | 25 | 355 | 408 |
+| 병력정보 | 10 | 11 | 10 | 249 | 280 |
+| 개인정보 | 0 | 4 | 50 | 418 | 472 |
+| 고유식별정보 | 0 | 2 | 0 | 94 | 96 |
 
 ### 6. C 누출 원인
 

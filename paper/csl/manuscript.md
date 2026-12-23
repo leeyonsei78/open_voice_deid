@@ -280,8 +280,8 @@ These EER values should not be read as a strong anonymisation result. The McAdam
 | α | A ignorant EER | A semi-informed EER | B ignorant EER [95% CI] | B semi-informed EER [95% CI] | A–B ECAPA cosine | F0 A→B Hz (Δ) | U1 A / B |
 |---:|---|---|---|---|---:|---|---:|
 | 0.90 | 0.0000 | 0.0203 | 0.0351 [0.0200, 0.0500] | 0.0526 [0.0303, 0.0857] | 0.7666 | 205.01→199.31 (−5.70) | 0.0630 / 0.0770 |
-| 0.80 | 0.0000 | 0.0203 | 0.0570 [0.0395, 0.0759] | 0.0702 [0.0333, 0.0975] | 0.6613 | −5.34 | 0.0630 / 0.0929 |
-| 0.70 | 0.0000 | 0.0203 | 0.0789 [0.0585, 0.1000] | 0.0867 [0.0512, 0.1143] | 0.6007 | −5.23 | 0.0630 / 0.1142 |
+| 0.80 | 0.0000 | 0.0203 | 0.0570 [0.0395, 0.0759] | 0.0702 [0.0333, 0.0975] | 0.6613 | 205.01→199.67 (−5.34) | 0.0630 / 0.0929 |
+| 0.70 | 0.0000 | 0.0203 | 0.0789 [0.0585, 0.1000] | 0.0867 [0.0512, 0.1143] | 0.6007 | 205.01→199.78 (−5.23) | 0.0630 / 0.1142 |
 
 *Note.* A ignorant EER 95% CI is [0.0000, 0.0000]; A semi-informed EER CI is [0.0057, 0.0312] in all three rows. F0 is a post-hoc estimate obtained by deterministically reconstructing B audio from the original Zeroth WAVs and the recorded McAdams α/jitter/seed, using 40 ms Hamming frames, 20 ms hop, 70–400 Hz autocorrelation, RMS 0.01 and peak correlation 0.30; it is not a byte-level comparison of stored converted waveforms, because B WAVs were not retained.
 

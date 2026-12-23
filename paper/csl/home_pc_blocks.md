@@ -4,7 +4,7 @@
 - 전제: `.venv`(torch CPU, faster-whisper, speechbrain, edge-tts, ollama)와 `runs\` 5개 본실행이 이미 있음.
 - 브랜치: `paper/csl-submission` (코드 `voicedeid\*.py`는 태그 `main-protocol-v1`과 **동일** — 문서·스크립트만 추가됨).
 - 블록 구성: M1+M2 → M4가 이번 투고용이다. M3(α 0.60·0.97)는 2026-12-23 결정으로 이번 투고에서 제외했고, **심사 보완(revision) 시에만 실행하는 선택 블록**이다. 각 블록은 독립적으로 복사·실행 가능.
-- **실행 상태(2026-12-23)**: 블록 1의 M2 추출과 블록 3(M4 아카이브)은 실행 완료돼 `paper/csl`(§6.3 Table 8·Data availability)에 반영했다. 블록 1의 `analysis.md` 2개(M1)는 집 PC에서 생성됐으나 아직 전달 전이라 `[[M1-PENDING]]`(Table 7)이 남아 있다.
+- **실행 상태(2026-12-23)**: 블록 1(M1·M2)과 블록 3(M4 아카이브)은 실행 완료다. `analysis.md` 2개(M1)가 전달되어 §6.3 Table 7·해설과 순서 효과 해설에 반영 완료, M2는 Table 8, M4는 Data availability에 반영 완료했다. 이 문서의 블록은 실행 기록으로 남겨 둔다.
 
 ---
 
@@ -40,7 +40,7 @@ foreach ($r in "main_cpu_rule_v1","main_cpu_llm_v1") {
 2. `runs\main_cpu_llm_v1\analysis.md` 파일
 3. 화면에 출력된 비교표 두 벌(그대로 복사·붙여넣기)
 
-→ 이 값으로 `manuscript.md`의 `[[M1-PENDING]]`(Table 7)를 채운다. M2(D1−D2 CI·주 비교)는 2026-12-23 §6.3 Table 8로 반영을 마쳤다.
+→ 이 값으로 `manuscript.md`의 Table 7(M1)을 채웠고, M2(D1−D2 CI·주 비교)는 2026-12-23 §6.3 Table 8로 반영을 마쳤다.
 
 ---
 

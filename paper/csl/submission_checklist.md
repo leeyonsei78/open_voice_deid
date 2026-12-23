@@ -27,8 +27,9 @@
 - 모든 실험 수치는 `docs/본실행_기록.md` 표와 `drafts/open_voice_deid_저널스콥게이트_설계_20261223.md`의 값만 사용했다.
 - M2 값은 2026-12-23 집 PC `runs\main_cpu_rule_v1\comparisons.csv`·`runs\main_cpu_llm_v1\comparisons.csv` 스크린샷에서 추출한 `L1_D1_vs_B`·`S1_D1_vs_C`·`L1_D1_vs_D2`·`S1_D1_vs_D2` 4행씩과 `p_holm` 출력을 그대로 반영했다(추정 없음).
 - M4 아카이브는 `open_voice_deid_eval_v1.zip`(47파일, run 5개), SHA-256 `a6fb1cd8b386933869eff7a48e79e3ff973c95e4f576be69abac41660fb77b48`, 압축 해제 후 `voicedeid.verify` `ok: true`(records 432, errors·warnings 없음)·`recompute_metrics.py` `재계산 일치: metrics.csv, comparisons.csv`로 확인한 값이다. Zenodo/OSF 업로드와 DOI는 아직 하지 않았다.
-- 보고서 표에 없는 값(A/B 기준선의 L1 등, U2)은 만들어 넣지 않고 placeholder 또는 "보고 범위 밖"으로 표시했다.
-- 이론·추정·사후 분석은 본문에서 "post hoc", "placeholder", "pending"으로 표시했다.
+- 보고서 표에 없는 값(A/B 기준선의 L1 등, U2)은 만들어 넣지 않고 "보고 범위 밖"으로 두었고, A/B 행은 아카이브 `metrics.csv` 참조로 안내했다.
+- 이론·추정·사후 분석은 본문에서 "post hoc" 등으로 표시했다.
+- M1 E1 원인 분해(Table 7)는 2026-12-23 전달된 `analysis.md` 두 개(`main_cpu_rule_v1`·`main_cpu_llm_v1`)의 값만 그대로 반영했다(추정 없음).
 - 표현 원칙: "익명화 보장" 대신 "재식별 위험·잔존 누출의 감소"로 통일. `verify_submission.py`가 금지 표현을 검사한다.
 
 ## 2-1. 표·그림 목록 (보고서 T1–T7 · F1–F4 대조 + Table 8 M2)
@@ -41,7 +42,7 @@
 | Table 4 | §6.1 | Rule vs LLM: C/D1/D2/D1_LN × L1·R1·O1·U1 + Δ CI | 초안 완료(보고서 값) |
 | Table 5 | §6.2 | 대상 단위 2×2 (153 vs 3, 4분류) | 초안 완료 |
 | Table 6 | §6.4 | Zeroth S2 EER (α 0.90/0.80/0.70 3점) | 초안 완료 |
-| Table 7 | §6.3 | E1 원인 분해 (조건×4분류×4원인) | **placeholder (M1 대기)** |
+| Table 7 | §6.3 | E1 원인 분해 (조건×4분류×4원인, rule·LLM 두 run) | 초안 완료(2026-12-23 M1 반영) |
 | Table 8 | §6.3 | M2 주 비교·순서 효과 (`L1_D1_vs_B`, `S1_D1_vs_C`, `L1_D1_vs_D2`, `S1_D1_vs_D2`; p_raw·p_holm) | 초안 완료(2026-12-23 반영) |
 | Table A1 | Appendix A | 코드 기준 법령 매핑 상세 | 초안 완료 |
 | Table B1 | Appendix B | run별 raw행·임베딩·소요시간 | 초안 완료 |
@@ -57,10 +58,10 @@
 
 | 표시 | 원고 위치 | 채우는 방법 | 산출물 |
 |---|---|---|---|
-| `M1-PENDING` (Table 7) | §6.3 E1 원인 분해 | `scripts\make_analysis_report.py --run-dir runs\main_cpu_rule_v1` / `..._llm_v1` | `analysis.md` 2개(E1 표 · D1/D2 점차) |
+| `M1-PENDING` (Table 7) | §6.3 E1 원인 분해 | `scripts\make_analysis_report.py --run-dir runs\main_cpu_rule_v1` / `..._llm_v1` | **반영 완료**(2026-12-23, §6.3 Table 7·해설: rule 4조건 60–66건, LLM 22–32건) |
 | ~~`M2-PENDING`~~ → Table 8 | §6.3 D1−D2 CI·주 비교 | `comparisons.csv`의 `L1_D1_vs_B`, `S1_D1_vs_C`, `L1_D1_vs_D2`, `S1_D1_vs_D2` 추출 | **반영 완료**(2026-12-23, §6.3 Table 8) |
-| `PLACEHOLDER: A/B rows` | Table 4 아래 Note | `runs\main_cpu_rule_v1\metrics.csv`의 A·B·S 행으로 보조표 추가(선택) | 표 3줄 |
-| `[pending deposit after M4]` | Data availability | `scripts\make_archive.py` → Zenodo/OSF/GitHub Release → DOI 기입 | **아카이브 생성·검증 완료**(47파일, SHA-256 `a6fb1cd8…7b48`, `verify ok: true`, `재계산 일치`). Zenodo/OSF 업로드 후 DOI만 기입 |
+| ~~`PLACEHOLDER: A/B rows`~~ | Table 4 아래 Note | `runs\main_cpu_rule_v1\metrics.csv`의 A·B·S 행으로 보조표 추가(선택) | 표 추가 없이 "A/B metrics included in the archived `metrics.csv`"로 정리(2026-12-23) |
+| ~~`[pending deposit after M4]`~~ | Data availability | `scripts\make_archive.py` → Zenodo/OSF/GitHub Release → DOI 기입 | **아카이브 생성·검증 완료**(47파일, SHA-256 `a6fb1cd8…7b48`, `verify ok: true`, `재계산 일치`). 문구를 "요청 시 제공 + 수락 후 공개 저장소에 영구 DOI로 예치"로 정리(2026-12-23). 업로드 후 DOI만 기입 |
 | Figure 1–4 | 본문 4곳 | `figures/README.md` 사양대로 작성 | PDF/PNG 4개 |
 
 ## 4. 사용자가 정할 것
@@ -77,13 +78,13 @@
 
 ## 4-1. 집 PC 복사·붙여넣기 블록
 
-M1·M4 PowerShell 블록(심사 보완 시 선택 실행하는 M3 블록 포함)과 “무엇을 전달하면 되는지”는 `home_pc_blocks.md`에 한 번에 정리했다. 2026-12-23 기준 블록 1의 M2 추출과 블록 3의 M4 아카이브는 실행 완료됐고, 블록 1의 `analysis.md` 2개(`M1`)만 전달 대기다.
+M1·M4 PowerShell 블록(심사 보완 시 선택 실행하는 M3 블록 포함)과 “무엇을 전달하면 되는지”는 `home_pc_blocks.md`에 한 번에 정리했다. 2026-12-23 기준 블록 1(M1·M2)과 블록 3의 M4 아카이브까지 모두 실행 완료돼 원고에 반영됐다.
 
 ## 5. 제출 직전 남은 작업 (예상)
 
 - [x] M2 비교표(§6.3 Table 8) 반영 — 2026-12-23 완료
-- [ ] M1 `analysis.md` 2개(`main_cpu_rule_v1`·`main_cpu_llm_v1`)를 받아 Table 7 반영 (약 0.5h)
-- [ ] 아카이브(`open_voice_deid_eval_v1.zip`, 47파일, SHA-256 `a6fb1cd8…7b48`) Zenodo/OSF 업로드 → DOI 확보 → Data availability DOI 자리 기입 (0.5–1h)
+- [x] M1 `analysis.md` 2개(`main_cpu_rule_v1`·`main_cpu_llm_v1`)를 받아 Table 7 반영 — 2026-12-23 완료
+- [ ] 아카이브(`open_voice_deid_eval_v1.zip`, 47파일, SHA-256 `a6fb1cd8…7b48`) Zenodo/OSF 업로드 → DOI 확보 → Data availability DOI 자리 기입 (0.5–1h). 현재 문구는 "요청 시 제공 + 수락 후 영구 DOI로 예치"
 - [ ] Figure 1–4 작성 (0.5–1일; 데이터 표는 이미 있어 그림만) — 또는 그림 없이 표만으로 초기 투고하는 선택지도 있음(편집자 허용 여부 확인)
 - [ ] LaTeX(elsarticle, numbered) 또는 Elsevier DOCX 템플릿으로 변환, 제출용 `Highlights.docx`·cover letter 별도 파일화
 - [ ] 모든 참고문헌 최종 재확인(특히 `vpcattacker` URL, 법령 시행일)
@@ -94,7 +95,7 @@ M1·M4 PowerShell 블록(심사 보완 시 선택 실행하는 M3 블록 포함)
 
 ## 6. 쪽수 추정
 
-- 현재 `manuscript.md` 본문(참고문헌·표·부록 포함) 약 10,700 단어(2026-12-23 `verify_submission.py` 기준). 주표 Table 1–8(Table 7 placeholder 포함)·부록표 3개·그림 4 placeholder.
+- 현재 `manuscript.md` 본문(참고문헌·표·부록 포함) 약 11,600 단어(2026-12-23 `verify_submission.py` 기준). 주표 Table 1–8·부록표 3개·그림 4 placeholder.
 - 대략적인 인쇄 쪽수(11–12pt 단편, Elsevier 조판 기준): 본문 약 21–25쪽 + 표·그림·참고문헌(50편) 약 6–8쪽 → **약 27–33쪽**.
 - 이중 줄간격 투고 원고(1쪽 ≈ 250–300 단어) 기준으로는 약 36–42쪽. CSL 가이드에서 쪽수 상한은 확인되지 않았다(투고 전 원문 가이드 재확인).
 - 보고서 목표 22–28쪽에 근접. 참고문헌 50편은 이 분야 평가 논문치고 과도하지 않다.

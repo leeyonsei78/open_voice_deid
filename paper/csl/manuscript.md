@@ -6,7 +6,7 @@ Independent Researcher, Seoul, Republic of Korea
 
 ORCID: 0009-0001-2693-1482
 
-Corresponding author. E-mail address: leeyonsei78@gmail.com
+Corresponding author. E-mail address: privat@naver.com
 
 ---
 
@@ -194,7 +194,7 @@ Every run writes a `manifest.json` with a `protocol_hash` (SHA-256 of the canoni
 
 All uncertainty intervals are percentile bootstrap intervals with 1,000 resamples. For content metrics in the main experiment, resampling is at the dialogue level and items are paired by dialogue; for S1, resampling is at the speaker level. The difference between the rule and LLM runs is computed by pairing the same 24 test dialogues and resampling dialogues 1,000 times (LLM − rule). The difference between D1 and D2 is computed with a paired dialogue-level bootstrap clustered by speaker, as are the D1 − B and D1 − C primary comparisons. The two pre-specified primary comparisons (L1: D1 vs B; S1: D1 vs C) receive Holm adjustment; D1 vs D2 and the LLM comparisons are labelled exploratory.
 
-Three further analyses are post hoc and are marked as such wherever reported: the target-unit 2×2 comparison (Section 6.2), the E1 decomposition for the main runs (Section 6.3, pending the analysis step described below), and the sensitivity of Zeroth EER to α at 0.60 and 0.97 (Section 6.4). The α sensitivity runs reuse `configs/zeroth_s2_cpu.yaml` with the `--vc-alpha` override and are reported separately from the three pre-specified values 0.90, 0.80 and 0.70. All synthetic-data numbers in this draft come from the run record of `docs/본실행_기록.md`; where a quantity is not yet available, the draft marks it explicitly as pending instead of estimating it.
+Two further analyses are post hoc and are marked as such wherever reported: the target-unit 2×2 comparison (Section 6.2) and the E1 decomposition for the main runs (Section 6.3, pending the analysis step described below). The speaker-axis results in Section 6.4 use only the three pre-specified α values (0.90, 0.80 and 0.70); a wider α range (for example 0.60 and 0.97), learned voice conversion such as Seed-VC, and validation on real call-centre data are left to future work and revision. All synthetic-data numbers in this draft come from the run record of `docs/본실행_기록.md`; where a quantity is not yet available, the draft marks it explicitly as pending instead of estimating it.
 
 ---
 
@@ -285,11 +285,9 @@ These EER values should not be read as a strong anonymisation result. The McAdam
 
 *Note.* A ignorant EER 95% CI is [0.0000, 0.0000]; A semi-informed EER CI is [0.0057, 0.0312] in all three rows. F0 is a post-hoc estimate obtained by deterministically reconstructing B audio from the original Zeroth WAVs and the recorded McAdams α/jitter/seed, using 40 ms Hamming frames, 20 ms hop, 70–400 Hz autocorrelation, RMS 0.01 and peak correlation 0.30; it is not a byte-level comparison of stored converted waveforms, because B WAVs were not retained.
 
-**Figure 3.** α sensitivity of speaker EER (ignorant, semi-informed) and U1 on Zeroth-Korean. The three pre-specified points (α = 0.90, 0.80, 0.70) are in Table 6; α = 0.60 and 0.97 are to be added after the M3 runs. *[Figure file placeholder: `paper/csl/figures/fig3_alpha.(pdf|png)` — not yet generated.]*
+**Figure 3.** α sensitivity of speaker EER (ignorant, semi-informed) and U1 on Zeroth-Korean at the three evaluated points (α = 0.90, 0.80, 0.70; Table 6). *[Figure file placeholder: `paper/csl/figures/fig3_alpha.(pdf|png)` — not yet generated.]*
 
-Two further α values, 0.60 and 0.97, are specified as a sensitivity extension (M3): they reuse the same configuration with `--vc-alpha`. **Their results are pending the home-PC runs and are marked here as placeholders:**
-
-> [[M3-PENDING: `runs/zeroth_s2_a060` and `runs/zeroth_s2_a097` metrics.csv → B ignorant/semi-informed EER with CI, A–B cosine, F0, U1; to be added as rows α = 0.60 and α = 0.97 in Table 6 and Figure 3.]]
+Only the three pre-specified α values are evaluated in this submission. A wider α range (for example 0.60 and 0.97), learned voice conversion such as Seed-VC, and validation on real call-centre data are future work and revision items rather than results reported here.
 
 ### 6.5 LLM call cost and failure behaviour
 
@@ -315,10 +313,10 @@ The LLM detector was called for C, D1, D2 and D1_LN on all train and test dialog
 
 We list ten limitations. 1 and 2 are external-validity threats; 3–6 are construct and internal-validity threats; 7–9 are threats from analyses not yet complete; 10 is a reproducibility-publication limitation.
 
-1. **Synthetic data only.** The main axis uses 100% fictional scripts and TTS. No real AI Hub data were used. AI Hub dataset 71616 (call-centre consultation) was confirmed unavailable on 2026-12-21 and new applications open after February 2027; datasets 98, 571 and 71910 exist only in the inventory (`docs/aihub_inventory.md`) without download or experiments. External validity beyond synthetic Korean insurance scripts is therefore untested.
+1. **Synthetic data only.** The main axis uses 100% fictional scripts and TTS. No real AI Hub data were used. AI Hub dataset 71616 (call-centre consultation) was confirmed unavailable on 2026-12-21 and new applications open after February 2027; datasets 98, 571 and 71910 exist only in the inventory (`docs/aihub_inventory.md`) without download or experiments. External validity beyond synthetic Korean insurance scripts is therefore untested, and validation on real call-centre data is left to future work and revision.
 2. **Small sample.** The test split has 24 dialogues, 314 gold items and 1,256 target-condition observations (speaker axis: 114 speakers, 114 test utterances). The earlier six-dialogue pilot was exploratory only and is not used for generalisation. Confidence intervals are correspondingly wide, and the study should be read as a small-sample evaluation.
 3. **Speaker diversity on the synthetic axis.** Practical synthesis used two edge-tts voices (SunHi, InJoon), so S1 on synthetic dialogues is not meaningful; speaker re-identification is measured only on Zeroth-Korean read speech (114 speakers, read style, not call-centre conversational speech).
-4. **One voice-conversion baseline.** Conversion uses a single self-implemented McAdams LPC warping; kNN-VC and FreeVC adapters exist only as stubs (`NotImplementedError`) [49, 50], so no comparison with neural voice-privacy baselines is possible, and the EER improvement is small (3.5%/5.3% at α = 0.90). The semi-informed attacker is an LDA projection on ECAPA embeddings, weaker than the VPC 2026 fused attacker.
+4. **One voice-conversion baseline and three α points.** Conversion uses a single self-implemented McAdams LPC warping evaluated at the three pre-specified α values (0.90, 0.80, 0.70); a wider α range (e.g. 0.60 and 0.97) and learned voice conversion such as Seed-VC are left to future work and revision. kNN-VC and FreeVC adapters exist only as stubs (`NotImplementedError`) [49, 50], so no comparison with neural voice-privacy baselines is possible, and the EER improvement is small (3.5%/5.3% at α = 0.90). The semi-informed attacker is an LDA projection on ECAPA embeddings, weaker than the VPC 2026 fused attacker.
 5. **No human evaluation.** Restoring what a human listener can recover, naturalness and intelligibility were not measured; all outcomes are automatic metrics. We compensate with confidence intervals, cause decomposition and reproducibility, but listener-based recovery remains a construct-validity gap.
 6. **Reconstruction-based post-hoc analysis.** F0 and D1 waveform-level analyses rely on deterministic reconstruction from original audio and recorded McAdams α/jitter/seed, not byte-level comparison with stored converted waveforms, because B/D1 WAV files were not retained.
 7. **E1 cause decomposition not yet produced in this draft.** `voicedeid/analysis.py` and `scripts/make_analysis_report.py` exist and are part of the protocol, but the main runs' `analysis.md` was not in the run record when this draft was written; Table 7 is pending M1.
@@ -332,7 +330,7 @@ We list ten limitations. 1 and 2 are external-validity threats; 3–6 are constr
 
 This paper evaluated, under paired conditions, a pipeline that combines audio-level redaction of legally defined sensitive spans with lightweight voice conversion on Korean insurance call recordings. On 54 fictional dialogues and 114 real Zeroth-Korean speakers, an LLM-augmented detector reduced residual content leakage from about 20% to 7–10% and raised detection recall by about 14–15 percentage points, at a small cost in over-redaction and non-target text accuracy, rescuing 153 target units against 3 harmed. Redacting before converting did not increase estimated leakage relative to converting first; the paired interval for the order difference and the leak-cause table are to be finalised from the archived run outputs. McAdams conversion at α = 0.90 raised speaker EER only to 3.5% (ignorant) and 5.3% (semi-informed), and lower α improved that figure only into the high single digits while costing utility. Even oracle redaction left 1/314 items partially recoverable. The appropriate conclusion is a measurable reduction of residual leakage and re-identification risk, not anonymisation.
 
-Future work follows directly from the limitations: evaluate on real Korean call-centre data once AI Hub access permits; replace the single DSP baseline with neural voice-conversion baselines (kNN-VC, FreeVC) and a stronger semi-informed attacker; extend to streaming and 8 kHz telephony with diarisation and overlapping speech; add listener-based human evaluation; enlarge the sample; and deposit the evaluation-record archive with a persistent identifier so that the reported tables can be independently recomputed.
+Future work follows directly from the limitations: evaluate on real Korean call-centre data once AI Hub access permits; widen the α range beyond the three evaluated points (e.g. 0.60 and 0.97); replace the single DSP baseline with learned voice-conversion baselines such as Seed-VC (kNN-VC, FreeVC) and a stronger semi-informed attacker; extend to streaming and 8 kHz telephony with diarisation and overlapping speech; add listener-based human evaluation; enlarge the sample; and deposit the evaluation-record archive with a persistent identifier so that the reported tables can be independently recomputed.
 
 ---
 

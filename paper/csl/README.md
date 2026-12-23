@@ -15,19 +15,22 @@
 | `references_verified.md` | 참고문헌 50편의 DOI/식별자와 확인 방법·확인 상태 |
 | `submission_checklist.md` | CSL 요건 대조, 남은 빈칸(M1–M4 매핑), 사용자 결정 사항, 쪽수 추정 |
 | `verify_submission.py` | 초록 단어수·키워드·하이라이트 글자수·인용 번호 순서·필수 절·금지 표현 자동 점검 |
-| `home_pc_blocks.md` | 집 PC에서 복사해 붙여넣을 M1–M4 PowerShell 블록과 전달물 안내 |
+| `home_pc_blocks.md` | 집 PC에서 복사해 붙여넣을 M1·M2·M4 PowerShell 블록(심사 보완 시 선택 실행하는 M3 블록 포함)과 전달물 안내 |
 | `figures/README.md` | Figure 1–4 placeholder 사양(아직 그림 파일 없음) |
 
 ## 상태 한눈에
 
 - **원고**: 보고서의 가제로 전체 목차(1–9장 + 부록)를 초안 수준으로 작성. 수치는
   `docs/본실행_기록.md` 표의 실제 값만 사용했고, 아직 없는 값은 `[[M1-PENDING]]`·
-  `[[M2-PENDING]]`·`[[M3-PENDING]]`·`PLACEHOLDER`로 남겨 두었다(추정으로 채우지 않음).
+  `[[M2-PENDING]]`·`PLACEHOLDER`로 남겨 두었다(추정으로 채우지 않음). M3(α 0.60·0.97)는
+  이번 투고에서 제외했고(α 0.90/0.80/0.70 3점만 보고), 더 넓은 α 구간·학습형 VC(예: Seed-VC)·
+  실제 콜 데이터 검증은 향후 연구/심사 보완(revision) 항목으로 원고에 명시했다.
+  교신 이메일은 `privat@naver.com`으로 통일했다.
 - **그림**: Figure 1–4 모두 placeholder. `figures/README.md`에 사양만 있음.
 - **로컬 정리**: `LICENSE`(MIT, 코드), `DATA_LICENSE.md`(CC BY 4.0, 합성 데이터·평가 기록 —
   제안), `scripts/make_archive.py`(M4 아카이브 빌더), `docs/CSL_제출_아카이브와_데이터접근.md`,
   `README.md`의 데이터 접근 안내, `.gitignore` 조정.
-- **집 PC 작업(M1–M4)**: `submission_checklist.md` §3과 최종 보고의 PowerShell 블록 참고.
+- **집 PC 작업(M1·M2·M4, 선택 M3)**: `submission_checklist.md` §3과 최종 보고의 PowerShell 블록 참고.
 
 ## 검증
 

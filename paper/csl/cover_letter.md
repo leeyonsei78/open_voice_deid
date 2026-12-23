@@ -26,4 +26,4 @@ Sincerely,
 Jongjae Lee
 Independent Researcher, Seoul, Republic of Korea
 ORCID: 0009-0001-2693-1482
-E-mail: leeyonsei78@gmail.com
+E-mail: privat@naver.com

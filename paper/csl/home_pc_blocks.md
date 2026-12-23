@@ -1,9 +1,9 @@
-# 집 PC 실행 블록 (M1–M4) — 복사해서 PowerShell에 붙여넣기
+# 집 PC 실행 블록 (M1·M2·M4, 선택 M3) — 복사해서 PowerShell에 붙여넣기
 
 - 대상 저장소: `C:\work\open_voice_deid` (집 PC, Windows PowerShell)
 - 전제: `.venv`(torch CPU, faster-whisper, speechbrain, edge-tts, ollama)와 `runs\` 5개 본실행이 이미 있음.
 - 브랜치: `paper/csl-submission` (코드 `voicedeid\*.py`는 태그 `main-protocol-v1`과 **동일** — 문서·스크립트만 추가됨).
-- 세 블록은 순서대로 M1+M2 → M3 → M4. 각 블록은 독립적으로 복사·실행 가능.
+- 블록 구성: M1+M2 → M4가 이번 투고용이다. M3(α 0.60·0.97)는 2026-12-23 결정으로 이번 투고에서 제외했고, **심사 보완(revision) 시에만 실행하는 선택 블록**이다. 각 블록은 독립적으로 복사·실행 가능.
 
 ---
 
@@ -43,7 +43,9 @@ foreach ($r in "main_cpu_rule_v1","main_cpu_llm_v1") {
 
 ---
 
-## 블록 2 — M3 α 민감도 2점 (0.60, 0.97), 약 2시간 (각 약 59분)
+## 블록 2 — (선택 · 심사 보완 시) M3 α 민감도 2점 (0.60, 0.97), 약 2시간 (각 약 59분)
+
+> 이번 투고본은 α 0.90/0.80/0.70 3점만 보고하므로 **지금은 실행하지 않는다**. 더 넓은 α 구간·학습형 VC(예: Seed-VC)·실제 콜 데이터 검증은 향후 연구/심사 보완 항목이다.
 
 ```powershell
 Set-Location C:\work\open_voice_deid
@@ -78,14 +80,14 @@ foreach ($r in "zeroth_s2_a060","zeroth_s2_a097") {
 - `zeroth_s2_a060` / `zeroth_s2_a097` 폴더가 이미 있으면 `FileExistsError`가 난다. 이어 하려면 `--resume`을 붙인다(같은 `--vc-alpha`로).
 - α=0.97은 지터(±0.08)가 상한 0.97로 잘리고, α=0.60은 하한 0.55로 잘린다(코드 `alpha_min: 0.55`, `alpha_max: 0.97`).
 - `verify`의 `--expect-tag main-protocol-v1`는 이 새 run들에 쓰지 않는다(commit이 태그와 달라 실패). 기본 `verify`만 쓴다. `code_hash`는 태그 시점과 같으므로 경고가 없어야 한다.
-- A–B cosine과 F0는 `metrics.csv`에 없다(README 기록의 사후 계산 항목). Table 6의 0.60/0.97 행은 우선 EER·CI·U1만 채우고, cosine·F0는 `docs\본실행_기록.md`와 같은 방식의 별도 계산이 필요하다(선택).
+- A–B cosine과 F0는 `metrics.csv`에 없다(README 기록의 사후 계산 항목). (심사 보완 시) Table 6에 0.60/0.97 행을 추가한다면 우선 EER·CI·U1만 채우고, cosine·F0는 `docs\본실행_기록.md`와 같은 방식의 별도 계산이 필요하다(선택).
 
 **전달할 것 (셋):**
 1. 위 `condition B` 출력 두 벌
 2. `runs\zeroth_s2_a060\metrics.csv`, `runs\zeroth_s2_a097\metrics.csv` (또는 `report.md`)
 3. verify·recompute 결과 화면(간단히 "ok true / 재계산 일치"만 확인해도 됨)
 
-→ 이 값으로 Table 6의 α = 0.60, 0.97 행과 Figure 3을 채운다.
+→ 이 값은 향후 연구/심사 보완(revision)에서만 쓴다. 이번 투고본의 Table 6·Figure 3은 α 0.90/0.80/0.70 3점만 사용한다.
 
 ---
 
@@ -103,7 +105,7 @@ $py = ".venv\Scripts\python.exe"
   --out dist\open_voice_deid_eval_v1.zip `
   --runs main_cpu_rule_v1 main_cpu_llm_v1 zeroth_s2_a090 zeroth_s2_a080 zeroth_s2_a070
 
-# M3를 마쳤으면 아래처럼 두 run을 더한다
+# (선택 · 심사 보완 시) M3를 마쳤으면 아래처럼 두 run을 더한다
 #   --runs main_cpu_rule_v1 main_cpu_llm_v1 zeroth_s2_a090 zeroth_s2_a080 zeroth_s2_a070 zeroth_s2_a060 zeroth_s2_a097
 
 # zip 해시 확인

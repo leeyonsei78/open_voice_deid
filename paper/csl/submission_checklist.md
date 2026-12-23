@@ -38,14 +38,14 @@
 | Table 3 | §4.4 | 데이터·모델·환경 | 초안 완료 |
 | Table 4 | §6.1 | Rule vs LLM: C/D1/D2/D1_LN × L1·R1·O1·U1 + Δ CI | 초안 완료(보고서 값) |
 | Table 5 | §6.2 | 대상 단위 2×2 (153 vs 3, 4분류) | 초안 완료 |
-| Table 6 | §6.4 | Zeroth S2 EER (α 0.90/0.80/0.70) | 초안 완료 · α 0.60/0.97 행은 M3 대기 |
+| Table 6 | §6.4 | Zeroth S2 EER (α 0.90/0.80/0.70 3점) | 초안 완료 |
 | Table 7 | §6.3 | E1 원인 분해 (조건×4분류×4원인) | **placeholder (M1 대기)** |
 | Table A1 | Appendix A | 코드 기준 법령 매핑 상세 | 초안 완료 |
 | Table B1 | Appendix B | run별 raw행·임베딩·소요시간 | 초안 완료 |
 | Table C1 | Appendix C | 합성 예시 6건 (rule vs LLM) | 초안 완료 |
 | Figure 1 | §4.1 | 파이프라인 개요도 | **placeholder (파일 없음)** |
 | Figure 2 | §6.1 | 조건별 L1·R1 (rule vs LLM) | **placeholder (파일 없음)** |
-| Figure 3 | §6.4 | α 민감도 (EER·U1) | **placeholder (파일 없음; α 0.60/0.97 대기)** |
+| Figure 3 | §6.4 | α 민감도 (EER·U1, α 0.90/0.80/0.70 3점) | **placeholder (파일 없음)** |
 | Figure 4 | §6.2 | 잔존 누출 예시 (합성) | **placeholder (파일 없음)** |
 
 사양은 `figures/README.md`. 표는 본문 Markdown으로 이미 들어 있고, 그림은 파일만 만들면 된다.
@@ -56,7 +56,6 @@
 |---|---|---|---|
 | `M1-PENDING` (Table 7) | §6.3 E1 원인 분해 | `scripts\make_analysis_report.py --run-dir runs\main_cpu_rule_v1` / `..._llm_v1` | `analysis.md` 2개(E1 표 · D1/D2 점차) |
 | `M2-PENDING` | §6.3 D1−D2 CI, Table 4 주 비교 | `comparisons.csv`의 `L1_D1_vs_D2`, `S1_D1_vs_D2`, `L1_D1_vs_B`, `S1_D1_vs_C` 추출 | 표 2~4줄 |
-| `M3-PENDING` | Table 6 α 행 2개, Figure 3 | `--vc-alpha 0.60` / `0.97` run (각 ~59분) | `zeroth_s2_a060`, `zeroth_s2_a097` |
 | `PLACEHOLDER: A/B rows` | Table 4 아래 Note | `runs\main_cpu_rule_v1\metrics.csv`의 A·B·S 행으로 보조표 추가(선택) | 표 3줄 |
 | `[pending deposit after M4]` | Data availability | `scripts\make_archive.py` → Zenodo/OSF/GitHub Release → DOI·SHA-256 기입 | 아카이브 zip·`.sha256` |
 | Figure 1–4 | 본문 4곳 | `figures/README.md` 사양대로 작성 | PDF/PNG 4개 |
@@ -68,25 +67,26 @@
    - 대안 1: *Voice De-identification for Korean Insurance Calls: Pairing Sensitive-Span Redaction with Voice Conversion and LLM-Assisted Detection*
    - 대안 2: *Order, Leakage, and Speaker Identity: Evaluating Combined Audio Redaction and Voice Conversion on Synthetic and Zeroth-Korean Speech*
 2. **라이선스** — 이 브랜치에서 제안값으로 파일을 추가함: 코드 MIT (`LICENSE`), 합성 데이터·평가 기록 CC BY 4.0 (`DATA_LICENSE.md`). 대안: CC BY-NC 4.0(연구 전용) 또는 데이터만 CC0. Zenodo deposit 전에 확정 필요.
-3. **저자 표기** — 현재 `Jongjae Lee`, `Independent Researcher, Seoul, Republic of Korea`, ORCID `0009-0001-2693-1482`, 이메일 `leeyonsei78@gmail.com`. 영문 이름 표기(예: `Jongjae Lee` vs `Jong-Jae Lee`), 소속 문구, 이메일 공개 여부 확인.
+3. **저자 표기** — 현재 `Jongjae Lee`, `Independent Researcher, Seoul, Republic of Korea`, ORCID `0009-0001-2693-1482`, 이메일 `privat@naver.com`(2026-12-23 통일). 영문 이름 표기(예: `Jongjae Lee` vs `Jong-Jae Lee`), 소속 문구 확인.
 4. **고용/경쟁이익 문구** — 보험사 프라이버시·법무 부서 재직 사실을 Declaration of competing interest 또는 cover letter에 한 줄로 밝힐지(권장: 밝힘). 초안에는 결정 대기 주석으로 표시.
 5. **아카이브 게재처** — Zenodo(DOI 무료) / OSF / GitHub Release 중 선택. 어디든 `scripts/make_archive.py` 산출 zip과 `.sha256`을 올리면 된다.
-6. **M3 확장(α 0.60·0.97) 실행 여부** — 약 2시간(59분×2). 넣으면 α 5점 곡선이 된다.
+6. **M3 확장(α 0.60·0.97) — 이번 투고 제외(2026-12-23 결정)** — α 0.90/0.80/0.70 3점 결과로만 서술한다. 더 넓은 α 구간(예: 0.60, 0.97)·학습형 VC(예: Seed-VC)·실제 콜 데이터 검증은 향후 연구/심사 보완(revision) 항목으로 원고에 명시했다.
 
 ## 4-1. 집 PC 복사·붙여넣기 블록
 
-M1+M2, M3, M4 PowerShell 블록과 “무엇을 전달하면 되는지”는 `home_pc_blocks.md`에 한 번에 정리했다.
+M1+M2, M4 PowerShell 블록(심사 보완 시 선택 실행하는 M3 블록 포함)과 “무엇을 전달하면 되는지”는 `home_pc_blocks.md`에 한 번에 정리했다.
 
 ## 5. 제출 직전 남은 작업 (예상)
 
 - [ ] M1·M2 실행 결과를 `manuscript.md`·`submission_checklist.md`에 반영 (약 1h, 집 PC)
-- [ ] M3 실행·검증 후 Table 6·Figure 3 반영 (약 2h, 집 PC)
 - [ ] M4 아카이브 생성 → Zenodo/OSF 업로드 → DOI 확보 → Data availability 기입 (0.5–1h)
 - [ ] Figure 1–4 작성 (0.5–1일; 데이터 표는 이미 있어 그림만) — 또는 그림 없이 표만으로 초기 투고하는 선택지도 있음(편집자 허용 여부 확인)
 - [ ] LaTeX(elsarticle, numbered) 또는 Elsevier DOCX 템플릿으로 변환, 제출용 `Highlights.docx`·cover letter 별도 파일화
 - [ ] 모든 참고문헌 최종 재확인(특히 `vpcattacker` URL, 법령 시행일)
 - [ ] 제출 화면에서 논문 유형(Full Length Article), **Subscription** 경로 선택, ORCID 연결, AI 사용 고지 확인
 - [ ] 사용자 직접 Submit
+
+이번 투고에서 제외(향후 연구/심사 보완 항목): M3 α 0.60·0.97 확장(약 2h, 집 PC), 학습형 VC(예: Seed-VC), 실제 콜 데이터 검증.
 
 ## 6. 쪽수 추정
 
